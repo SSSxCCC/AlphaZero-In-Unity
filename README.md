@@ -23,6 +23,16 @@
   覆盖"客户端退出重进""主机掉线回归"两条路径）。
 - 重连竞态防护：同一客户端的重复连接（join 循环与健康检查竞态）不会因旧连接
   关闭而误报离线（连接代际守卫，测试 `duplicate_client_connections_keep_link_up`）。
+- 人齐停广播：主机在房间满员且无人掉线时停止组播/广播与单播应答，第三方发现
+  列表内该房间消失；即使凭缓存地址直连也会被 `Refuse` 拒绝（界面提示主机未响应
+  并继续重试），曾连接过的 peer id 允许重新加入（测试
+  `full_room_refuses_strangers_and_hides_itself`）。
+- 固定 TCP 端口被占用时回落临时端口；同机 peer 可用 `host_tcp_port()` 获知实际
+  端口后按地址直连（测试覆盖）。
+- 终局同步：分胜负的最后一步连同权威终局状态广播，两端 outcome 与棋盘一致
+  （测试 `finished_game_outcome_reaches_both_peers`）；哈希不符触发
+  `EV_DESYNC` 并 resync（测试 `hash_mismatch_triggers_desync_and_resync`）。
+- 局中返回房间页后可用「返回对局」按钮回到棋局，棋盘状态保持不变。
 
 ## 构建
 
