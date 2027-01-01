@@ -1604,6 +1604,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_games_on_one_host_stay_isolated() {
+        // Two rooms with different game tags on one machine must not see or
+        // join each other; the second host falls back to an ephemeral TCP
+        // port and its client still joins via discovery.
+        let ha = RoomClient::new(700, "HA".to_string(), "game-a".to_string());
+        let hb = RoomClient::new(710, "HB".to_string(), "game-b".to_string());
+        let ca = RoomClient::new(720, "CA".to_string(), "game-a".to_string());
+        let cb = RoomClient::new(730, "CB".to_string(), "game-b".to_string());
+        for c in [&ha, &hb, &ca, &cb] {
+            c.enter();
+        }
+        ha.create_room();
+        hb.create_room();
+
+        let hosts_a = wait_for(|| ca.discovered_hosts().first().cloned()).await;
+        let hosts_b = wait_for(|| cb.discovered_hosts().first().cloned()).await;
+        assert_eq!(hosts_a.peer_id, 700, "a's client sees only game-a hosts");
+        assert_eq!(hosts_b.peer_id, 710, "b's client sees only game-b hosts");
+        assert_eq!(ca.discovered_hosts().len(), 1);
+        assert_eq!(cb.discovered_hosts().len(), 1);
+
+        ca.join(hosts_a.peer_id);
+        cb.join(hosts_b.peer_id);
+        wait_for(|| (!ha.connected_peers().is_empty()).then_some(())).await;
+        wait_for(|| (!hb.connected_peers().is_empty()).then_some(())).await;
+        assert_eq!(ha.connected_peers(), vec![720]);
+        assert_eq!(hb.connected_peers(), vec![730]);
+
+        ha.send_move(11, 101);
+        hb.send_move(22, 202);
+        wait_for(|| {
+            ca.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+                .map(|e| e.m)
+        })
+        .await;
+        let mv_b = wait_for(|| {
+            cb.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+                .map(|e| e.m)
+        })
+        .await;
+        assert_eq!(mv_b, 22);
+        // Cross-talk check: a's client must not receive b's move.
+        for _ in 0..10 {
+            let evs: Vec<_> = ca
+                .drain_events()
+                .into_iter()
+                .filter(|e| e.kind == EV_REMOTE_MOVE)
+                .collect();
+            assert!(evs.iter().all(|e| e.m == 11), "no cross-talk into game-a");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+
+        ha.leave();
+        hb.leave();
+        ca.leave();
+        cb.leave();
+    }
+
+    #[tokio::test]
     async fn full_room_refuses_strangers_and_hides_itself() {
         // With a peer connected the host stops announcing (room invisible) and
         // refuses a stranger that dials in; once the peer leaves the room
