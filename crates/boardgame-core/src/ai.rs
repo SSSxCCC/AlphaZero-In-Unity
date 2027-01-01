@@ -9,7 +9,7 @@ use rand::rngs::StdRng;
 
 use crate::alphabeta::Evaluator;
 use crate::games::gomoku::{Gomoku, GomokuEvaluator};
-use crate::game::{Game, GameState, EMPTY};
+use crate::game::{Game, GameState, Outcome, EMPTY};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Difficulty {
@@ -72,9 +72,11 @@ fn negamax_c(
 ) -> f32 {
     use crate::game::Outcome;
     if let Some(outcome) = g.is_terminal(s) {
+        // Terminal scores must dominate the evaluator's 4^k weights (a four
+        // alone scores 256), otherwise the search prefers "shape" over a win.
         return match outcome {
-            Outcome::Win(w) if w == s.to_move => 1.0 + depth as f32,
-            Outcome::Win(_) => -(1.0 + depth as f32),
+            Outcome::Win(w) if w == s.to_move => 10_000.0 + depth as f32,
+            Outcome::Win(_) => -(10_000.0 + depth as f32),
             Outcome::Draw => 0.0,
         };
     }
@@ -119,6 +121,23 @@ pub fn gomoku_ai_move(
     }
     if candidates.len() == 1 {
         return Some(candidates[0]);
+    }
+    // Immediate-win and immediate-block shortcuts: never miss a completed
+    // five, and never let the opponent complete one unopposed.
+    let me = s.to_move;
+    let other: u8 = if me == 1 { 2 } else { 1 };
+    for &m in &candidates {
+        let child = g.apply(s, m);
+        if matches!(g.is_terminal(&child), Some(Outcome::Win(w)) if w == me) {
+            return Some(m);
+        }
+    }
+    for &m in &candidates {
+        let mut threat = s.board.clone();
+        threat[m as usize] = other;
+        if g.winner(&threat) == Some(other) {
+            return Some(m);
+        }
     }
     // Easy: mostly random with a small chance of a depth-1 reply.
     if difficulty == Difficulty::Easy {
@@ -202,6 +221,63 @@ mod tests {
         let (r, c) = ((m / g.size as u32) as usize, (m % g.size as u32) as usize);
         assert_eq!(r, 7);
         assert!(c == 4 || c == 8, "must extend the three, got ({r},{c})");
+    }
+
+    #[test]
+    fn ai_completes_four_into_five_at_every_tier() {
+        let g = Gomoku::standard();
+        let mut board = vec![EMPTY; g.size * g.size];
+        // AI (player 2) has an open four; the fifth cell must be taken.
+        for c in 5..9 {
+            board[g.cell(7, c)] = 2;
+        }
+        board[g.cell(0, 0)] = 1;
+        let s = GameState {
+            board,
+            to_move: 2,
+            history: vec![],
+        };
+        for d in [
+            Difficulty::Easy,
+            Difficulty::Normal,
+            Difficulty::Hard,
+            Difficulty::Expert,
+        ] {
+            let m = gomoku_ai_move(&g, &s, d, 3).expect("move");
+            assert!(
+                m == g.cell(7, 4) as u32 || m == g.cell(7, 9) as u32,
+                "{d:?}: must complete the five, got {m}"
+            );
+            let child = g.apply(&s, m);
+            assert_eq!(g.winner(&child.board), Some(2), "{d:?}: completing the five must win");
+        }
+    }
+
+    #[test]
+    fn ai_blocks_an_open_four() {
+        let g = Gomoku::standard();
+        let mut board = vec![EMPTY; g.size * g.size];
+        // Player 1 has an open four; AI (2) must take one of the ends.
+        for c in 5..9 {
+            board[g.cell(7, c)] = 1;
+        }
+        board[g.cell(0, 0)] = 2;
+        let s = GameState {
+            board,
+            to_move: 2,
+            history: vec![],
+        };
+        for d in [
+            Difficulty::Normal,
+            Difficulty::Hard,
+            Difficulty::Expert,
+        ] {
+            let m = gomoku_ai_move(&g, &s, d, 5).expect("move");
+            assert!(
+                m == g.cell(7, 4) as u32 || m == g.cell(7, 9) as u32,
+                "{d:?}: must block an end, got {m}"
+            );
+        }
     }
 
     #[test]

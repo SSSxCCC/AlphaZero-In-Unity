@@ -414,6 +414,23 @@ impl RoomClient {
         }
     }
 
+    /// Send our current state to the peers: the host broadcasts to every
+    /// writer, a client writes to the host (which applies and relays).
+    pub fn push_state(&self) {
+        let g = self.inner.lock().unwrap();
+        if let Some(f) = &g.snapshot_fn {
+            let (board, to_move, outcome) = f();
+            let msg = Msg::Snapshot { board, to_move, outcome };
+            if g.is_host {
+                for w in g.writers.values() {
+                    let _ = w.send(encode(&msg));
+                }
+            } else if let Some(w) = &g.client_writer {
+                let _ = w.send(encode(&msg));
+            }
+        }
+    }
+
     pub fn is_host(&self) -> bool {
         self.inner.lock().unwrap().is_host
     }
@@ -533,21 +550,46 @@ fn spawn_tcp_host_task(inner: Arc<Mutex<Inner>>, ev: mpsc::UnboundedSender<NetEv
 }
 
 fn bind_discovery() -> (Option<Arc<TokioUdpSocket>>, u16) {
-    // Some platforms (observed on HyperOS: socket() -> EPERM) refuse UDP
-    // sockets created with exotic parameters; go through std first and fall
-    // back to an ephemeral port before giving up.
-    let fixed: std::net::SocketAddr = "0.0.0.0:45678".parse().unwrap();
-    let zero: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
-    let std_sock = match std::net::UdpSocket::bind(&fixed) {
-        Ok(s) => s,
-        Err(e1) => match std::net::UdpSocket::bind(&zero) {
-            Ok(s) => {
-                nlog(&format!("fixed bind failed: {e1}; using ephemeral"));
+    // Preferred path: socket2 with SO_REUSEADDR *before* binding, so several
+    // rooms on one host (e.g. two tests, or a leftover process) can share the
+    // fixed port; Windows then fans multicast out to every bound socket.
+    let fixed: SocketAddr = format!("0.0.0.0:{DISCOVERY_PORT}").parse().unwrap();
+    let zero: SocketAddr = "0.0.0.0:0".parse().unwrap();
+    let mk = |addr: SocketAddr| -> Option<std::net::UdpSocket> {
+        let s = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::DGRAM,
+            Some(socket2::Protocol::UDP),
+        )
+        .ok()?;
+        s.set_reuse_address(true).ok();
+        s.bind(&socket2::SockAddr::from(addr)).ok()?;
+        Some(std::net::UdpSocket::from(s))
+    };
+    let std_sock = match mk(fixed) {
+        Some(s) => s,
+        None => match mk(zero) {
+            Some(s) => {
+                nlog("fixed bind failed (socket2); using ephemeral");
                 s
             }
-            Err(e2) => {
-                nlog(&format!("udp bind failed: {e1} / {e2}"));
-                return (None, 0);
+            None => {
+                // Some platforms (observed on HyperOS: socket() -> EPERM)
+                // refuse socket2 creation; fall back to plain std.
+                let std_fixed = match std::net::UdpSocket::bind(&fixed) {
+                    Ok(s) => s,
+                    Err(e1) => match std::net::UdpSocket::bind(&zero) {
+                        Ok(s) => {
+                            nlog(&format!("fixed bind failed: {e1}; using ephemeral"));
+                            s
+                        }
+                        Err(e2) => {
+                            nlog(&format!("udp bind failed: {e1} / {e2}"));
+                            return (None, 0);
+                        }
+                    },
+                };
+                std_fixed
             }
         },
     };
@@ -818,6 +860,32 @@ async fn handle_host_conn(
                     }));
                 }
             }
+            // Client-driven state change (reset / finished game): apply it on
+            // the host and relay to the remaining peers.
+            Some(Msg::Snapshot {
+                board,
+                to_move,
+                outcome,
+            }) => {
+                let mut e = NetEvent::new(EV_SNAPSHOT);
+                e.board = board.clone();
+                e.to_move = to_move;
+                e.outcome = outcome.clone();
+                let _ = ev.send(e);
+                let payload = encode(&Msg::Snapshot {
+                    board: board.clone(),
+                    to_move,
+                    outcome: outcome.clone(),
+                });
+                {
+                    let g = inner.lock().unwrap();
+                    for (id, w) in &g.writers {
+                        if *id != peer_id {
+                            let _ = w.send(payload.clone());
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -883,9 +951,9 @@ async fn connect_client_loop(
                 outcome,
             }) => {
                 let mut e = NetEvent::new(EV_SNAPSHOT);
-                e.board = board;
+                e.board = board.clone();
                 e.to_move = to_move;
-                e.outcome = outcome;
+                e.outcome = outcome.clone();
                 let _ = ev.send(e);
             }
             _ => {}
@@ -941,6 +1009,44 @@ mod tests {
 
         host.leave();
         peer.leave();
+    }
+
+    #[tokio::test]
+    async fn client_state_relayed_by_host() {
+        // A client's reset/finished state must reach the other peers via the
+        // host: a.push_state() -> host applies and relays -> b sees it.
+        let host = RoomClient::new(50, "H3".to_string(), "relay2-test".to_string());
+        let a = RoomClient::new(60, "A".to_string(), "relay2-test".to_string());
+        let b = RoomClient::new(70, "B".to_string(), "relay2-test".to_string());
+        host.enter();
+        a.enter();
+        b.enter();
+        host.create_room();
+        host.set_snapshot_provider(|| (vec![0u8; 225], 1, None));
+        a.set_snapshot_provider(|| {
+            (vec![0u8; 225], 2, Some("draw".to_string()))
+        });
+        b.set_snapshot_provider(|| (vec![0u8; 225], 1, None));
+
+        let hosts = wait_for(|| a.discovered_hosts().first().cloned()).await;
+        a.join(hosts.peer_id);
+        b.join(hosts.peer_id);
+        wait_for(|| (host.connected_peers().len() >= 2).then_some(())).await;
+
+        a.push_state();
+        // Only a's pushed state carries an outcome; earlier sync snapshots
+        // from the host do not, so this identifies the relayed event.
+        let ev = wait_for(|| {
+            b.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_SNAPSHOT && e.outcome.is_some())
+        })
+        .await;
+        assert_eq!(ev.to_move, 2, "relayed state must carry the pushed turn");
+
+        host.leave();
+        a.leave();
+        b.leave();
     }
 
     #[tokio::test]

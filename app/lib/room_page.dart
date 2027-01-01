@@ -149,77 +149,139 @@ class _RoomPageState extends State<RoomPage> {
   @override
   Widget build(BuildContext context) {
     final room = _room;
+    final scheme = Theme.of(context).colorScheme;
+    Widget card(Widget child, Color bg) => Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: child,
+    );
     return Scaffold(
       appBar: AppBar(title: Text('局域网房间 · ${_gameLabel(widget.game)}')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              _isHost ? '你是主机（$_myName），等待玩家加入…' : '发现的主机：',
-              style: const TextStyle(fontSize: 16),
-            ),
-            if (_ready)
-              const Text('就绪', style: TextStyle(color: Colors.green, fontSize: 12)),
-            if (_err.isNotEmpty)
-              Text(_err, style: const TextStyle(color: Colors.red, fontSize: 12)),
-            if (_dbg.isNotEmpty)
-              Text(_dbg, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-            const SizedBox(height: 8),
-            if (!_isHost)
-              ..._hosts.map(
-                (h) => ListTile(
-                  title: Text(h.name),
-                  subtitle: Text(h.addr),
-                  trailing: FilledButton(
-                    onPressed: room == null ? null : () => room.join(peerId: h.peerId),
-                    child: const Text('加入'),
+            // Status card.
+            card(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _isHost ? '你是主机（$_myName），等待玩家加入…' : '发现的主机：',
+                    style: const TextStyle(fontSize: 16),
                   ),
+                  if (_ready)
+                    const Text('就绪',
+                        style: TextStyle(color: Colors.green, fontSize: 12)),
+                  if (_err.isNotEmpty)
+                    Text(_err, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  if (_dbg.isNotEmpty)
+                    Text(_dbg, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+              scheme.surfaceContainerHigh,
+            ),
+            // Discovery list card (client) / connected players card (host).
+            if (!_isHost)
+              card(
+                _hosts.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.wifi_tethering_off,
+                                color: scheme.onSurfaceVariant),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '暂未发现主机。对方点「创建房间（主机）」后会出现在这里；'
+                                '也可在下方按地址直连。',
+                                style: TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Column(
+                        children: _hosts
+                            .map((h) => ListTile(
+                                  title: Text(h.name),
+                                  subtitle: Text(h.addr),
+                                  trailing: FilledButton(
+                                    onPressed: room == null
+                                        ? null
+                                        : () => room.join(peerId: h.peerId),
+                                    child: const Text('加入'),
+                                  ),
+                                ))
+                            .toList(),
+                      ),
+                scheme.surfaceContainerHighest,
+              ),
+            if (_isHost)
+              card(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('已加入：${_connected.length} 人'),
+                    ..._connected.map((id) => ListTile(title: Text('玩家 #$id'))),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: (_connected.isEmpty || _started || room == null)
+                          ? null
+                          : () => room.startGame(),
+                      child: Text(_started ? '游戏进行中' : '开始游戏'),
+                    ),
+                  ],
                 ),
+                scheme.surfaceContainerHighest,
               ),
-            if (_isHost) ...[
-              Text('已加入：${_connected.length} 人'),
-              ..._connected.map((id) => ListTile(title: Text('玩家 #$id'))),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: (_connected.isEmpty || _started || room == null)
-                    ? null
-                    : () => room.startGame(),
-                child: Text(_started ? '游戏进行中' : '开始游戏'),
-              ),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _probeCtl,
-                    decoration: const InputDecoration(
-                      hintText: '主机地址，如 192.168.31.34',
-                      border: OutlineInputBorder(),
-                      isDense: true,
+            // Manual address card.
+            card(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _probeCtl,
+                      decoration: const InputDecoration(
+                        hintText: '主机地址，如 192.168.31.34',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: (room == null || _probeCtl.text.trim().isEmpty)
+                        ? null
+                        : () {
+                            // Direct TCP join (fixed host port): works even when
+                            // multicast/broadcast do not cross NAT (emulator slirp).
+                            room.joinByAddress(ip: _probeCtl.text.trim());
+                            room.probe(ip: _probeCtl.text.trim());
+                          },
+                    child: const Text('按地址连接'),
+                  ),
+                ],
+              ),
+              scheme.surfaceContainerHigh,
+            ),
+            // Create-room card.
+            if (!_isHost)
+              card(
                 OutlinedButton(
-                  onPressed: (room == null || _probeCtl.text.trim().isEmpty)
-                      ? null
-                      : () {
-                          // Direct TCP join (fixed host port): works even when
-                          // multicast/broadcast do not cross NAT (emulator slirp).
-                          room.joinByAddress(ip: _probeCtl.text.trim());
-                          room.probe(ip: _probeCtl.text.trim());
-                        },
-                  child: const Text('按地址连接'),
+                  onPressed: room == null ? null : () => room.createRoom(),
+                  child: const Text('创建房间（主机）'),
                 ),
-              ],
-            ),
-            const Spacer(),
-            OutlinedButton(
-              onPressed: (_isHost || room == null) ? null : () => room.createRoom(),
-              child: const Text('创建房间（主机）'),
-            ),
+                scheme.surfaceContainerHigh,
+              ),
           ],
         ),
       ),

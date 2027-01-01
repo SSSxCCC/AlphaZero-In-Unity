@@ -42,6 +42,8 @@ void main() {
     }
 
     // First instance becomes host.
+    await tester.ensureVisible(find.text('创建房间（主机）').first);
+    await tester.pump();
     await tester.tap(find.text('创建房间（主机）').first);
     await tester.pump();
 
@@ -56,6 +58,8 @@ void main() {
     expect(find.text('加入'), findsWidgets, reason: 'second instance sees host');
 
     // Second instance joins.
+    await tester.ensureVisible(find.text('加入').first);
+    await tester.pump();
     await tester.tap(find.text('加入').first);
     await tester.pump();
     // Wait until the host sees the peer, then start the game.
@@ -68,6 +72,8 @@ void main() {
     expect(find.textContaining('已加入：1 人'), findsOneWidget);
 
     // Host starts the game.
+    await tester.ensureVisible(find.text('开始游戏').first);
+    await tester.pump();
     await tester.tap(find.text('开始游戏').first);
     await tester.pump();
     for (var i = 0; i < 60; i++) {
@@ -80,5 +86,33 @@ void main() {
     }
     expect(find.textContaining('联机'), findsWidgets,
         reason: 'both instances enter the game page');
+  });
+
+  testWidgets('room UI: empty discovery list shows a visible empty state',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoomPage(game: 'gomoku'),
+      ),
+    );
+    await tester.pump();
+
+    // Wait until the Rust room client is ready (create button enabled).
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      final btn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '创建房间（主机）'));
+      if (btn.onPressed != null) break;
+    }
+
+    // No hosts discovered yet: the empty state must be visible, not a bare
+    // black background.
+    expect(find.textContaining('暂未发现主机'), findsOneWidget,
+        reason: 'empty list must render a visible empty state');
+    // The manual-address card must also be present.
+    expect(find.text('按地址连接'), findsOneWidget);
   });
 }

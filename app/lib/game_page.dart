@@ -30,6 +30,8 @@ class _GomokuPageState extends State<GomokuPage> {
   Snapshot? _snap;
   bool _busy = false;
   bool _myTurn = true;
+  /// Seat in net play (1 or 2); 0 in single-player. Drives the win label.
+  int _seat = 0;
   Difficulty _difficulty = Difficulty.normal;
   final GlobalKey _boxKey = GlobalKey();
 
@@ -75,7 +77,10 @@ class _GomokuPageState extends State<GomokuPage> {
     if (session is! NetBoardSession || snap == null) return;
     final seat = await session.game.seat();
     if (!mounted) return;
-    setState(() => _myTurn = snap.toMove == seat);
+    setState(() {
+      _myTurn = snap.toMove == seat;
+      _seat = seat;
+    });
   }
 
   bool get _finished => _snap?.outcome != null;
@@ -125,8 +130,8 @@ class _GomokuPageState extends State<GomokuPage> {
       return _myTurn ? '你的回合' : '对方回合';
     }
     if (outcome == 'draw') return '平局';
-    if (outcome == 'win:1') return '你赢了！';
-    return 'AI 赢了';
+    if (_seat == 0) return outcome == 'win:1' ? '你赢了！' : 'AI 赢了';
+    return outcome == 'win:$_seat' ? '你赢了！' : '对方赢了';
   }
 
   @override

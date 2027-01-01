@@ -138,8 +138,14 @@ impl NetGameCore {
         }
         let s = g.session.play_human(m)?;
         let hash = s.hash;
+        let finished = s.outcome.is_some();
         drop(g);
         self.room.send_move(m, hash);
+        // Ship the authoritative finished state so peers see the outcome even
+        // if their move application desyncs.
+        if finished {
+            self.room.push_state();
+        }
         Some(s)
     }
 
@@ -148,7 +154,10 @@ impl NetGameCore {
     }
 
     pub fn reset(&self) -> Snapshot {
-        self.core.lock().unwrap().session.reset()
+        let s = self.core.lock().unwrap().session.reset();
+        // Peers must reset too: push the fresh state over the wire.
+        self.room.push_state();
+        s
     }
 
     pub fn leave(&self) {
