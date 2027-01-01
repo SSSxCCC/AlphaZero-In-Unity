@@ -31,8 +31,15 @@ Windows + Android 一等支持；静止画面天然省电。
 - **AI 难度分级**：简单/普通/困难/专家（候选点搜索 + 深度分级）
 - **flutter_rust_bridge 接线**：Flutter UI 只调 Rust 核心（规则 + AI），零规则重复实现
 - **五子棋完整可玩（Windows）**：人机对弈、难度选择、重新开局；已构建验证
+- **Android 构建打通**：cargo-ndk 交叉编译 arm64-v8a / x86_64 的 `libboardgame_core.so`，
+  `flutter build apk --release` 产出可直接安装
+- **局域网联机**：主菜单 → 选棋 → 房间页；主机每秒组播广播（239.255.0.1:45678，
+  固定端口被占时自动回落到临时端口并带端口字段回包）；列表点击加入；
+  主机点"开始游戏"开局（按加入顺序分配座位 1/2）；TCP 星型拓扑转发走子；
+  哈希校验 + 快照重同步；断线自动重连；主机掉线后由最小 peer id 晋升为新主机
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
-- 测试：Rust 14 项 + Flutter 2 项，全部通过
+- 联机冒烟程序：`dart run tool/lan_smoke.dart`（app 目录内，双实例走发现→连接→转发）
+- 测试：Rust 14 项 + Flutter 5 项（含双实例局域网集成测试），全部通过
 
 ## AI 算法路线
 
