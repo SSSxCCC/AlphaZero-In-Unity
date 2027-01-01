@@ -109,6 +109,8 @@ type SnapshotFn = Arc<dyn Fn() -> (Vec<u8>, u8, Option<String>) + Send + Sync>;
 
 #[derive(Default)]
 struct Inner {
+    /// Our own peer id; used to drop self-connections on the host listener.
+    my: u32,
     is_host: bool,
     game_started: bool,
     /// Game tag of the started game; late joiners get a Start message too.
@@ -192,11 +194,13 @@ impl RoomClient {
             }));
         });
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        let mut inner = Inner::default();
+        inner.my = my_peer_id;
         Self {
             my_peer_id,
             my_name,
             game,
-            inner: Arc::new(Mutex::new(Inner::default())),
+            inner: Arc::new(Mutex::new(inner)),
             ev_tx,
             ev_rx: Mutex::new(ev_rx),
         }
@@ -905,6 +909,12 @@ async fn handle_host_conn(
             Ok(None) | Err(_) => return,
         }
     };
+    // Our own client loop can dial our own listener (loopback multicast /
+    // address-join): drop the self connection instead of listing ourselves
+    // as a peer.
+    if peer_id == inner.lock().unwrap().my {
+        return;
+    }
     // Connection generation: tags the writers-map entry so that a duplicate
     // handler for the same peer (reconnect race) can tell whether it still
     // owns the entry at teardown.
