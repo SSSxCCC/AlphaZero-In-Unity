@@ -58,6 +58,14 @@ class FakeBoardSession implements BoardSession {
     return snapshot();
   }
 
+  @override
+  Future<Snapshot> restoreFrom(List<int> board, int toMove) async {
+    this.board.setRange(0, this.board.length, board);
+    this.toMove = toMove;
+    outcome = null;
+    return snapshot();
+  }
+
   void _checkEnd() {
     const dirs = [
       [0, 1],

@@ -7,13 +7,16 @@ import 'bridge/api.dart';
 import 'game_page.dart';
 import 'net/room.dart';
 import 'net_session.dart';
+import 'session.dart';
 
 /// LAN room screen: create a room (host) or join a discovered host,
-/// then start the game for everyone.
+/// then start the game for everyone. [createLocalSession] injects the
+/// session source (Rust core by default; fake session in widget tests).
 class RoomPage extends StatefulWidget {
-  const RoomPage({super.key, required this.game});
+  const RoomPage({super.key, required this.game, this.createLocalSession});
 
   final String game;
+  final Future<BoardSession> Function()? createLocalSession;
 
   @override
   State<RoomPage> createState() => _RoomPageState();
@@ -25,7 +28,7 @@ class _RoomPageState extends State<RoomPage> {
   final int _myPeerId = Random().nextInt(0x7fffffff);
   late final String _myName;
   late final RoomController _room;
-  GomokuSession? _gomoku;
+  BoardSession? _local;
   Snapshot? _latest;
   NetworkSession? _net;
 
@@ -49,8 +52,8 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Future<void> _initSession() async {
-    _gomoku = await GomokuSession.newInstance();
-    await _gomoku!.snapshot();
+    _local = await (widget.createLocalSession?.call() ?? defaultSession());
+    await _local!.snapshot();
   }
 
   Map<String, dynamic> _currentSnapshot() {
@@ -62,10 +65,10 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Future<void> _enterGame(int seat) async {
-    final gomoku = _gomoku;
-    if (gomoku == null || !mounted) return;
+    final local = _local;
+    if (local == null || !mounted) return;
     final net = NetworkSession(
-      session: gomoku,
+      session: local,
       mySeat: seat,
       remoteMoves: _room.remoteMoves,
       sendMove: _room.sendMove,

@@ -9,6 +9,9 @@ abstract class BoardSession {
   Future<Snapshot?> playHuman(int m);
   Future<Snapshot?> playAi(Difficulty difficulty);
   Future<Snapshot> reset();
+
+  /// Overwrite state from a peer snapshot (reconnect / desync recovery).
+  Future<Snapshot> restoreFrom(List<int> board, int toMove);
 }
 
 /// Production session backed by the Rust core.
@@ -29,6 +32,10 @@ class RustBoardSession implements BoardSession {
 
   @override
   Future<Snapshot> reset() => _session.reset();
+
+  @override
+  Future<Snapshot> restoreFrom(List<int> board, int toMove) =>
+      _session.restore(board: board, toMove: toMove);
 }
 
 /// Creates the real session (Rust core over FFI).

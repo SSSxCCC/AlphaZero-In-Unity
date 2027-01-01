@@ -13,7 +13,7 @@ import 'session.dart';
 /// A hash mismatch or a rejected remote move triggers a resync request.
 class NetworkSession implements BoardSession {
   NetworkSession({
-    required GomokuSession session,
+    required BoardSession session,
     required this.mySeat,
     required Stream<(int, int)> remoteMoves,
     required void Function(int move, int hash) sendMove,
@@ -24,7 +24,7 @@ class NetworkSession implements BoardSession {
     _sub = remoteMoves.listen((e) => _applyRemote(e.$1, e.$2));
   }
 
-  final GomokuSession _session;
+  final BoardSession _session;
   final int mySeat;
   final void Function(int, int) _sendMove;
   final VoidCallback _onDesync;
@@ -45,7 +45,7 @@ class NetworkSession implements BoardSession {
     final before = await _session.snapshot();
     if (before.outcome != null) return before;
     if (before.toMove != mySeat) return before; // not our turn
-    final s = await _session.playHuman(m: m);
+    final s = await _session.playHuman(m);
     if (s != null) {
       _sendMove(m, s.hash.toInt());
       notifier.value = s;
@@ -65,7 +65,7 @@ class NetworkSession implements BoardSession {
   }
 
   Future<void> _applyRemote(int m, int senderHash) async {
-    final s = await _session.playHuman(m: m);
+    final s = await _session.playHuman(m);
     if (s == null) {
       _onDesync();
       return;
@@ -81,8 +81,14 @@ class NetworkSession implements BoardSession {
   Future<void> resync(Map<String, dynamic> snapshot) async {
     final board = (snapshot['board'] as List).cast<int>();
     final toMove = (snapshot['toMove'] as num).toInt();
-    final s = await _session.restore(board: board, toMove: toMove);
+    await restoreFrom(board, toMove);
+  }
+
+  @override
+  Future<Snapshot> restoreFrom(List<int> board, int toMove) async {
+    final s = await _session.restoreFrom(board, toMove);
     notifier.value = s;
+    return s;
   }
 
   void dispose() {
