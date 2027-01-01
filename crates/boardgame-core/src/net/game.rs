@@ -246,6 +246,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reset_syncs_both_peers() {
+        // A reset mid-game must reach the other peer: empty board, same turn,
+        // and play resumes on both sides.
+        let host = NetGameCore::new(600, "RH".to_string(), "reset-test".to_string());
+        let peer = NetGameCore::new(610, "RP".to_string(), "reset-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        host.start_game();
+        wait_for(|| peer.game_started().then_some(())).await;
+
+        let (g, other) = (&host, &peer);
+        wait_for(|| {
+            other.drain();
+            g.drain();
+            (g.snapshot().to_move == g.seat()).then_some(())
+        })
+        .await;
+        assert!(g.play_local(100).is_some());
+        wait_for(|| {
+            peer.drain();
+            peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
+        })
+        .await;
+
+        host.reset();
+        wait_for(|| {
+            peer.drain();
+            peer.snapshot().board.iter().all(|&b| b == 0).then_some(())
+        })
+        .await;
+        let hs = host.snapshot();
+        let ps = peer.snapshot();
+        assert_eq!(hs.board, ps.board, "boards must agree after reset");
+        assert_eq!(hs.to_move, ps.to_move, "turns must agree after reset");
+
+        // Play resumes: both sides keep exchanging moves.
+        wait_for(|| {
+            peer.drain();
+            host.drain();
+            (host.snapshot().to_move == host.seat()).then_some(())
+        })
+        .await;
+        assert!(host.play_local(50).is_some());
+        wait_for(|| {
+            peer.drain();
+            peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
+        })
+        .await;
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
     async fn finished_game_outcome_reaches_both_peers() {
         // Black plays five in a row; the finishing state (outcome) must reach
         // both sides and match.
