@@ -244,4 +244,47 @@ mod tests {
         host.leave();
         peer.leave();
     }
+
+    #[tokio::test]
+    async fn finished_game_outcome_reaches_both_peers() {
+        // Black plays five in a row; the finishing state (outcome) must reach
+        // both sides and match.
+        let host = NetGameCore::new(500, "GH".to_string(), "endgame-test".to_string());
+        let peer = NetGameCore::new(510, "GP".to_string(), "endgame-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        host.start_game();
+        wait_for(|| peer.game_started().then_some(())).await;
+
+        // B W B W B W B W B on alternating rows; black completes five. The
+        // idle side polls drain() (like the UI does) to apply remote moves.
+        for (i, m) in [0u32, 15, 1, 16, 2, 17, 3, 18, 4].into_iter().enumerate() {
+            let (g, other) = if i % 2 == 0 { (&host, &peer) } else { (&peer, &host) };
+            wait_for(|| {
+                other.drain();
+                g.drain();
+                (g.snapshot().to_move == g.seat()).then_some(())
+            })
+            .await;
+            assert!(g.play_local(m).is_some(), "move {m} must apply");
+        }
+
+        wait_for(|| {
+            peer.drain();
+            peer.snapshot().outcome.is_some().then_some(())
+        })
+        .await;
+        let hs = host.snapshot();
+        let ps = peer.snapshot();
+        assert!(hs.outcome.is_some(), "host sees the outcome");
+        assert_eq!(hs.outcome, ps.outcome, "outcomes must match");
+        assert_eq!(hs.board, ps.board, "boards must match at game end");
+
+        host.leave();
+        peer.leave();
+    }
 }
