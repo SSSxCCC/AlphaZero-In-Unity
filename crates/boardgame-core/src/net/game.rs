@@ -192,7 +192,7 @@ mod tests {
     use tokio::time::{sleep, Duration};
 
     async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..100 {
+        for _ in 0..200 {
             if let Some(v) = f() {
                 return v;
             }

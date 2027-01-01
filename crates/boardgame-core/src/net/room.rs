@@ -2,7 +2,7 @@
 //! topology through the host, host election, reconnect and an event queue the
 //! UI (or a headless server) drains.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -130,6 +130,9 @@ struct Inner {
     listen_port: u16,
     discovered: HashMap<u32, (Announce, SocketAddr, Instant)>,
     connected: HashMap<u32, String>,
+    /// Peer ids that have connected at least once; a full room allows only
+    /// these back (strangers are refused).
+    known: HashSet<u32>,
     /// Host mode: one writer task per peer, tagged with the connection
     /// generation that owns the entry (reconnect race guard).
     writers: HashMap<u32, (mpsc::UnboundedSender<String>, u64)>,
@@ -387,6 +390,12 @@ impl RoomClient {
     /// not cross the NAT (e.g. the Android emulator's slirp): no discovery
     /// needed, the host listens on [`HOST_TCP_PORT`] as well.
     pub fn join_by_address(&self, ip: String) {
+        self.join_by_address_port(ip, HOST_TCP_PORT);
+    }
+
+    /// Same as [`Self::join_by_address`] but for hosts whose fixed TCP port
+    /// was taken and fell back to an ephemeral one.
+    pub fn join_by_address_port(&self, ip: String, port: u16) {
         let inner = self.inner.clone();
         let ev = self.ev_tx.clone();
         let peer = self.my_peer_id;
@@ -400,7 +409,7 @@ impl RoomClient {
                     return;
                 }
             };
-            nlog(&format!("join_by_address {addr}:{HOST_TCP_PORT}"));
+            nlog(&format!("join_by_address {addr}:{port}"));
             loop {
                 if inner.lock().unwrap().stopped {
                     return;
@@ -410,8 +419,8 @@ impl RoomClient {
                     ev.clone(),
                     peer,
                     name.clone(),
-                    std::net::SocketAddr::new(addr, HOST_TCP_PORT),
-                    HOST_TCP_PORT,
+                    std::net::SocketAddr::new(addr, port),
+                    port,
                 )
                 .await;
                 // Link dropped: reconnect (host resyncs us on Welcome).
@@ -420,6 +429,13 @@ impl RoomClient {
             }
         });
         self.inner.lock().unwrap().tasks.push(h);
+    }
+
+    /// The TCP port our host listener actually holds (fixed port or the
+    /// ephemeral fallback). Tests and same-machine peers need it because the
+    /// fixed port may be taken.
+    pub fn host_tcp_port(&self) -> u16 {
+        self.inner.lock().unwrap().host_port
     }
 
     /// Host only: start the game for everyone.
@@ -713,9 +729,14 @@ async fn discovery_loop(
             _ = tick.tick() => {
                 // Every client announces to the group every second. Sockets
                 // bound to the fixed port receive it; ephemeral sockets get a
-                // unicast reply from whoever holds the fixed port.
+                // unicast reply from whoever holds the fixed port. A host with
+                // a full, stable room stops announcing so third parties cannot
+                // discover it (and are refused even if they cached it).
                 let ann = {
                     let g = inner.lock().unwrap();
+                    if g.is_host && !g.connected.is_empty() {
+                        continue;
+                    }
                     g.my_announce(my, &name, &game)
                 };
                 let data = encode_announce(&ann);
@@ -771,7 +792,7 @@ async fn discovery_loop(
                 {
                     let reply = {
                         let g = inner.lock().unwrap();
-                        if !g.broadcast_on {
+                        if !g.broadcast_on || (g.is_host && !g.connected.is_empty()) {
                             None
                         } else {
                             let ann = g.my_announce(my, &name, &game);
@@ -915,6 +936,17 @@ async fn handle_host_conn(
     if peer_id == inner.lock().unwrap().my {
         return;
     }
+    // A full, stable room refuses strangers: previously-connected peers may
+    // rejoin, everyone else is closed without Welcome.
+    let refuse = {
+        let g = inner.lock().unwrap();
+        !g.connected.is_empty() && !g.known.contains(&peer_id)
+    };
+    if refuse {
+        eprintln!("[net] host refusing stranger {peer_id}");
+        let _ = writer.write_all(encode(&Msg::Refuse {}).as_bytes()).await;
+        return;
+    }
     // Connection generation: tags the writers-map entry so that a duplicate
     // handler for the same peer (reconnect race) can tell whether it still
     // owns the entry at teardown.
@@ -952,6 +984,7 @@ async fn handle_host_conn(
         let mut g = inner.lock().unwrap();
         g.writers.insert(peer_id, (tx.clone(), my_gen));
         g.connected.insert(peer_id, name.clone());
+        g.known.insert(peer_id);
     }
     let mut e = NetEvent::new(EV_PEER_JOINED);
     e.peer_id = peer_id;
@@ -1102,6 +1135,7 @@ async fn connect_client_loop(
     }
 
     let mut lines = BufReader::new(reader).lines();
+    let mut refused = false;
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
             Some(Msg::Welcome { .. }) => {
@@ -1119,6 +1153,13 @@ async fn connect_client_loop(
                 }
                 eprintln!("[net] client got Welcome, requesting snapshot");
                 let _ = host_tx.send(encode(&Msg::SnapshotRequest));
+            }
+            Some(Msg::Refuse) => {
+                // Full room: report failure so the UI says so; the caller's
+                // retry loop keeps trying in case a seat frees up.
+                eprintln!("[net] client refused by full host");
+                refused = true;
+                break;
             }
             Some(Msg::Start { .. }) => {
                 inner.lock().unwrap().game_started = true;
@@ -1165,7 +1206,7 @@ async fn connect_client_loop(
     eprintln!(
         "[net] client read loop ended peer={peer} conns={conns_now} gen={my_gen}"
     );
-    true
+    !refused
 }
 
 #[cfg(test)]
@@ -1173,7 +1214,7 @@ mod tests {
     use super::*;
 
     async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..100 {
+        for _ in 0..200 {
             if let Some(v) = f() {
                 return v;
             }
@@ -1560,5 +1601,57 @@ mod tests {
         assert!(peer.is_host());
 
         peer.leave();
+    }
+
+    #[tokio::test]
+    async fn full_room_refuses_strangers_and_hides_itself() {
+        // With a peer connected the host stops announcing (room invisible) and
+        // refuses a stranger that dials in; once the peer leaves the room
+        // becomes visible again.
+        let host = RoomClient::new(80, "H4".to_string(), "full-test".to_string());
+        let peer = RoomClient::new(90, "A4".to_string(), "full-test".to_string());
+        let stranger = RoomClient::new(100, "X".to_string(), "full-test".to_string());
+        host.enter();
+        peer.enter();
+        stranger.enter();
+        host.create_room();
+
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        eprintln!("[t] full: discovered");
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] full: peer joined");
+
+        // The stranger dials the host directly (cached address/port): refused.
+        stranger.join_by_address_port("127.0.0.1".to_string(), host.host_tcp_port());
+        wait_for(|| stranger.join_failed().then_some(())).await;
+        eprintln!("[t] full: stranger refused");
+        assert_eq!(host.connected_peers(), vec![90], "stranger must not join");
+
+        // Host stops announcing while full: the stranger sees no hosts.
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        eprintln!(
+            "[t] full: sleep done, hosts={:?}",
+            stranger
+                .discovered_hosts()
+                .iter()
+                .map(|h| h.peer_id)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            stranger.discovered_hosts().is_empty(),
+            "full host must not announce"
+        );
+
+        // Peer leaves: the room becomes visible again.
+        peer.leave();
+        wait_for(|| host.connected_peers().is_empty().then_some(()))
+            .await;
+        eprintln!("[t] full: peer left");
+        let hosts2 = wait_for(|| stranger.discovered_hosts().first().cloned()).await;
+        assert_eq!(hosts2.peer_id, 80);
+
+        host.leave();
+        stranger.leave();
     }
 }

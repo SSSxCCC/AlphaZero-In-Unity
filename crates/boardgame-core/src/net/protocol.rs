@@ -22,6 +22,8 @@ pub struct Announce {
 pub enum Msg {
     Hello { peer_id: u32, name: String },
     Welcome { peer_id: u32 },
+    /// Host refuses a stranger while the room is full.
+    Refuse,
     Start { game: String },
     Move { m: u32, hash: u64 },
     SnapshotRequest,
@@ -57,6 +59,7 @@ mod tests {
         for msg in [
             Msg::Hello { peer_id: 7, name: "p".into() },
             Msg::Welcome { peer_id: 7 },
+            Msg::Refuse,
             Msg::Start { game: "gomoku".into() },
             Msg::Move { m: 42, hash: 9 },
             Msg::SnapshotRequest,
