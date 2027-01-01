@@ -12,3 +12,5 @@ Unity Project/Library/
 Unity Project/Temp/
 Unity Project/Logs/
 Unity Project/obj/
+# Runtime logs
+logs/

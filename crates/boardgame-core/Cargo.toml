@@ -6,7 +6,19 @@ description = "Shared rules + AI core for the board game collection (Rust single
 
 [dependencies]
 rand = "0.9"
+socket2 = "0.6"
 flutter_rust_bridge = "=2.13.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = [
+    "rt",
+    "rt-multi-thread",
+    "net",
+    "time",
+    "io-util",
+    "sync",
+    "macros",
+] }
 
 [lib]
 crate-type = ["lib", "cdylib"]

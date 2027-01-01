@@ -5,6 +5,7 @@
 
 import 'ai.dart';
 import 'frb_generated.dart';
+import 'net/room.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -36,6 +37,59 @@ abstract class GomokuSession implements RustOpaqueInterface {
   Future<Snapshot> restore({required List<int> board, required int toMove});
 
   Future<Snapshot> snapshot();
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NetGame>>
+abstract class NetGame implements RustOpaqueInterface {
+  Future<Uint32List> connectedPeers();
+
+  /// Host only: listen for peers and announce the room.
+  Future<void> createRoom();
+
+  Future<List<HostInfo>> discoveredHosts();
+
+  /// Applies room events to the rules core (remote moves, snapshots) and
+  /// returns them for the UI. A rejected or hash-mismatched remote move
+  /// triggers a snapshot resync and is reported as a desync event.
+  Future<List<NetEvent>> drain();
+
+  /// Starts discovery and housekeeping tasks.
+  Future<void> enter();
+
+  Future<bool> gameStarted();
+
+  Future<bool> isHost();
+
+  /// Connect to the host with the given peer id.
+  Future<void> join({required int peerId});
+
+  /// Stops networking and marks the session closed.
+  Future<void> leave();
+
+  // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
+  static Future<NetGame> newInstance({
+    required int myPeerId,
+    required String myName,
+    required String game,
+  }) => RustLib.instance.api.crateApiNetGameNew(
+    myPeerId: myPeerId,
+    myName: myName,
+    game: game,
+  );
+
+  /// Applies our local move and ships it on the wire. `None` when it is not
+  /// our turn or the move is illegal.
+  Future<Snapshot?> playLocal({required int m});
+
+  Future<Snapshot> reset();
+
+  /// Our seat: 1 for the host, 2 for a connected client.
+  Future<int> seat();
+
+  Future<Snapshot> snapshot();
+
+  /// Host only: start the game for everyone.
+  Future<void> startGame();
 }
 
 /// Serializable view of a game state for the UI.

@@ -12,10 +12,12 @@
 
 ## 技术栈
 
-- **Rust（`crates/boardgame-core`）**：规则 + AI 的唯一真源。所有棋类实现统一 `Game` trait，
+- **Rust（`crates/boardgame-core`）**：规则 + AI + 联机的唯一真源。所有棋类实现统一 `Game` trait，
   同一套代码供训练（自对弈数据生成）、运行时 AI、回放日志/联机校验使用。
-- **Flutter（`app/`）**：UI 与联机传输层。通过 flutter_rust_bridge 调用 Rust 核心，
-  不做任何规则判定。
+  局域网联机（发现/组播/TCP 中继/主机迁移）全部实现在 Rust 层，
+  并暴露 `NetGame` 接口 + 无头 `net_server` 二进制（服务器模式不需要 UI）。
+- **Flutter（`app/`）**：薄壳 UI。通过 flutter_rust_bridge 调用 Rust 核心，
+  不做任何规则判定，也不做联机逻辑（只轮询 Rust 侧状态并渲染）。
 - **训练**：与核心同语言（Rust），不再依赖 Python。
 
 选择理由：单一规则源杜绝训练/运行时漂移；无编辑器依赖，AI 可完成
@@ -33,13 +35,15 @@ Windows + Android 一等支持；静止画面天然省电。
 - **五子棋完整可玩（Windows）**：人机对弈、难度选择、重新开局；已构建验证
 - **Android 构建打通**：cargo-ndk 交叉编译 arm64-v8a / x86_64 的 `libboardgame_core.so`，
   `flutter build apk --release` 产出可直接安装
-- **局域网联机**：主菜单 → 选棋 → 房间页；主机每秒组播广播（239.255.0.1:45678，
-  固定端口被占时自动回落到临时端口并带端口字段回包）；列表点击加入；
-  主机点"开始游戏"开局（按加入顺序分配座位 1/2）；TCP 星型拓扑转发走子；
-  哈希校验 + 快照重同步；断线自动重连；主机掉线后由最小 peer id 晋升为新主机
+- **局域网联机（逻辑全部在 Rust 层）**：主菜单 → 选棋 → 房间页；主机每秒组播广播
+  （239.255.0.1:45678，固定端口被占时自动回落到临时端口并带端口字段回包）；
+  列表点击加入；主机点"开始游戏"开局（按加入顺序分配座位 1/2）；TCP 星型拓扑转发走子；
+  哈希校验 + 快照重同步；断线自动重连；主机掉线后由最小 peer id 晋升为新主机。
+  Dart 侧只轮询 `NetGame.drain()` 渲染状态，后续做无 UI 服务器可直接复用
+  `RoomClient`（`cargo run -p boardgame-core --bin net_server` 可无头验证）。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
-- 联机冒烟程序：`dart run tool/lan_smoke.dart`（app 目录内，双实例走发现→连接→转发）
-- 测试：Rust 14 项 + Flutter 5 项（含双实例局域网集成测试），全部通过
+- 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
+- 测试：Rust 18 项 + Flutter 7 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
 
 ## AI 算法路线
 
@@ -57,6 +61,8 @@ Windows + Android 一等支持；静止画面天然省电。
 - [x] Android 构建（cargo-ndk + jniLibs 集成，APK 可产出）
 - [x] 局域网联机：组播发现（每秒广播）/ 加入 / 主机开局 / 走子转发 /
       哈希校验 + 快照重同步 / 断线重连 / 主机掉线迁移（最小 peer id 晋升）
+- [x] 联机逻辑下沉到 Rust 层（`RoomClient` + `NetGame` 桥接，Dart 薄壳化，
+      删除 Dart 网层；附无头 `net_server` 二进制）
 - [x] 难度分级（搜索深度 + 随机温度，简单/普通/困难/专家）
 - [x] 棋盘木质底色 UI（黑/白棋清晰可读）
 - [x] Windows 打包脚本 `scripts/build-windows.ps1`

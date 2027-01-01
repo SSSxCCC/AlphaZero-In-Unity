@@ -1,0 +1,140 @@
+//! Network game session: ties the Rust rules core to the room transport so
+//! the UI (or a headless server) only exchanges snapshots and moves.
+//!
+//! The frb-visible wrapper lives in `crate::api` (frb only collects functions
+//! whose namespace is under the entry module); this type is the engine behind
+//! it and is also reused by the headless server.
+
+use std::sync::{Arc, Mutex};
+
+use crate::api::{GomokuSession, Snapshot};
+use crate::net::room::{
+    EV_DESYNC, EV_GAME_START, EV_REMOTE_MOVE, EV_SNAPSHOT, HostInfo, NetEvent, RoomClient,
+};
+
+struct Core {
+    session: GomokuSession,
+    started: bool,
+}
+
+/// The network game engine (no frb attributes here on purpose).
+pub struct NetGameCore {
+    core: Arc<Mutex<Core>>,
+    room: RoomClient,
+}
+
+impl NetGameCore {
+    pub fn new(my_peer_id: u32, my_name: String, game: String) -> Self {
+        let room = RoomClient::new(my_peer_id, my_name, game);
+        let me = Self {
+            core: Arc::new(Mutex::new(Core {
+                session: GomokuSession::new(),
+                started: false,
+            })),
+            room,
+        };
+        let core = me.core.clone();
+        me.room.set_snapshot_provider(move || {
+            let g = core.lock().unwrap();
+            let s = g.session.snapshot();
+            (s.board, s.to_move, s.outcome)
+        });
+        me
+    }
+
+    pub fn enter(&self) {
+        self.room.enter();
+    }
+
+    pub fn create_room(&self) {
+        self.room.create_room();
+    }
+
+    pub fn join(&self, peer_id: u32) {
+        self.room.join(peer_id);
+    }
+
+    pub fn start_game(&self) {
+        self.room.start_game();
+    }
+
+    pub fn is_host(&self) -> bool {
+        self.room.is_host()
+    }
+
+    pub fn game_started(&self) -> bool {
+        self.room.game_started()
+    }
+
+    pub fn seat(&self) -> u8 {
+        self.room.seat()
+    }
+
+    pub fn connected_peers(&self) -> Vec<u32> {
+        self.room.connected_peers()
+    }
+
+    pub fn discovered_hosts(&self) -> Vec<HostInfo> {
+        self.room.discovered_hosts()
+    }
+
+    /// Applies room events to the rules core (remote moves, snapshots).
+    /// Returns the events for the UI; a rejected or hash-mismatched remote
+    /// move triggers a snapshot resync and reports [`EV_DESYNC`].
+    pub fn drain(&self) -> Vec<NetEvent> {
+        let mut events = self.room.drain_events();
+        for ev in &mut events {
+            match ev.kind {
+                EV_GAME_START => self.core.lock().unwrap().started = true,
+                EV_REMOTE_MOVE => {
+                    let mut g = self.core.lock().unwrap();
+                    let applied = g.session.play_human(ev.m);
+                    let bad = applied.is_none()
+                        || (ev.hash > 0 && applied.map(|s| s.hash as i64) != Some(ev.hash));
+                    drop(g);
+                    if bad {
+                        self.room.request_snapshot();
+                        ev.kind = EV_DESYNC;
+                    }
+                }
+                EV_SNAPSHOT => {
+                    let mut g = self.core.lock().unwrap();
+                    g.session.restore(ev.board.clone(), ev.to_move);
+                }
+                _ => {}
+            }
+        }
+        events
+    }
+
+    /// Applies our local move and ships it on the wire. `None` when not our
+    /// turn or the move is illegal.
+    pub fn play_local(&self, m: u32) -> Option<Snapshot> {
+        let mut g = self.core.lock().unwrap();
+        if !g.started {
+            return None;
+        }
+        let seat = self.room.seat();
+        if g.session.snapshot().to_move != seat {
+            return None;
+        }
+        let s = g.session.play_human(m)?;
+        let hash = s.hash;
+        drop(g);
+        self.room.send_move(m, hash);
+        Some(s)
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.core.lock().unwrap().session.snapshot()
+    }
+
+    pub fn reset(&self) -> Snapshot {
+        self.core.lock().unwrap().session.reset()
+    }
+
+    pub fn leave(&self) {
+        self.core.lock().unwrap().started = false;
+        self.room.leave();
+    }
+}

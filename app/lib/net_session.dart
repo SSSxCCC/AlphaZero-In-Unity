@@ -1,56 +1,34 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 
 import 'bridge/ai.dart';
 import 'bridge/api.dart';
 import 'session.dart';
 
-/// BoardSession over the LAN wire.
+/// BoardSession backed by the Rust [NetGame].
 ///
-/// Local moves go through the Rust core (which enforces turn and legality)
-/// and are sent to peers; peer moves are applied through the same core.
-/// A hash mismatch or a rejected remote move triggers a resync request.
-class NetworkSession implements BoardSession {
-  NetworkSession({
-    required BoardSession session,
-    required this.mySeat,
-    required Stream<(int, int)> remoteMoves,
-    required void Function(int move, int hash) sendMove,
-    required VoidCallback onDesync,
-  })  : _session = session,
-        _sendMove = sendMove,
-        _onDesync = onDesync {
-    _sub = remoteMoves.listen((e) => _applyRemote(e.$1, e.$2));
-  }
+/// The Rust core applies peer moves and resync snapshots itself while the
+/// room is being drained; local moves go out on the wire via `playLocal`,
+/// which enforces seat and legality in Rust.
+class NetBoardSession implements BoardSession {
+  NetBoardSession(this.game);
 
-  final BoardSession _session;
-  final int mySeat;
-  final void Function(int, int) _sendMove;
-  final VoidCallback _onDesync;
-  late final StreamSubscription<(int, int)> _sub;
+  final NetGame game;
 
   /// Emits every state change (local or remote) so the UI can refresh.
   final ValueNotifier<Snapshot?> notifier = ValueNotifier<Snapshot?>(null);
 
   @override
   Future<Snapshot> snapshot() async {
-    final s = await _session.snapshot();
+    final s = await game.snapshot();
     notifier.value = s;
     return s;
   }
 
   @override
   Future<Snapshot?> playHuman(int m) async {
-    final before = await _session.snapshot();
-    if (before.outcome != null) return before;
-    if (before.toMove != mySeat) return before; // not our turn
-    final s = await _session.playHuman(m);
-    if (s != null) {
-      _sendMove(m, s.hash.toInt());
-      notifier.value = s;
-    }
-    return s ?? before;
+    final s = await game.playLocal(m: m);
+    if (s != null) notifier.value = s;
+    return s;
   }
 
   /// No AI in network mode.
@@ -59,40 +37,16 @@ class NetworkSession implements BoardSession {
 
   @override
   Future<Snapshot> reset() async {
-    final s = await _session.reset();
+    final s = await game.reset();
     notifier.value = s;
     return s;
   }
 
-  Future<void> _applyRemote(int m, int senderHash) async {
-    final s = await _session.playHuman(m);
-    if (s == null) {
-      _onDesync();
-      return;
-    }
-    if (senderHash >= 0 && s.hash.toInt() != senderHash) {
-      _onDesync();
-      return;
-    }
-    notifier.value = s;
-  }
-
-  /// Restore from a peer snapshot (reconnect / desync recovery).
-  Future<void> resync(Map<String, dynamic> snapshot) async {
-    final board = (snapshot['board'] as List).cast<int>();
-    final toMove = (snapshot['toMove'] as num).toInt();
-    await restoreFrom(board, toMove);
-  }
-
+  /// The Rust core resyncs from peer snapshots internally; this only refreshes.
   @override
-  Future<Snapshot> restoreFrom(List<int> board, int toMove) async {
-    final s = await _session.restoreFrom(board, toMove);
-    notifier.value = s;
-    return s;
-  }
+  Future<Snapshot> restoreFrom(List<int> board, int toMove) => game.snapshot();
 
   void dispose() {
-    _sub.cancel();
     notifier.dispose();
   }
 }

@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
+import 'net/room.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -68,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1683737850;
+  int get rustContentHash => -17301035;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -102,6 +103,48 @@ abstract class RustLibApi extends BaseApi {
 
   Future<Snapshot> crateApiGomokuSessionSnapshot({required GomokuSession that});
 
+  Future<Uint32List> crateApiNetGameConnectedPeers({required NetGame that});
+
+  Future<void> crateApiNetGameCreateRoom({required NetGame that});
+
+  Future<List<HostInfo>> crateApiNetGameDiscoveredHosts({
+    required NetGame that,
+  });
+
+  Future<List<NetEvent>> crateApiNetGameDrain({required NetGame that});
+
+  Future<void> crateApiNetGameEnter({required NetGame that});
+
+  Future<bool> crateApiNetGameGameStarted({required NetGame that});
+
+  Future<bool> crateApiNetGameIsHost({required NetGame that});
+
+  Future<void> crateApiNetGameJoin({
+    required NetGame that,
+    required int peerId,
+  });
+
+  Future<void> crateApiNetGameLeave({required NetGame that});
+
+  Future<NetGame> crateApiNetGameNew({
+    required int myPeerId,
+    required String myName,
+    required String game,
+  });
+
+  Future<Snapshot?> crateApiNetGamePlayLocal({
+    required NetGame that,
+    required int m,
+  });
+
+  Future<Snapshot> crateApiNetGameReset({required NetGame that});
+
+  Future<int> crateApiNetGameSeat({required NetGame that});
+
+  Future<Snapshot> crateApiNetGameSnapshot({required NetGame that});
+
+  Future<void> crateApiNetGameStartGame({required NetGame that});
+
   Future<Difficulty> crateApiDefaultDifficulty();
 
   Future<List<String>> crateApiGameList();
@@ -114,6 +157,12 @@ abstract class RustLibApi extends BaseApi {
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_GomokuSessionPtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_NetGame;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_NetGame;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_NetGamePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -336,6 +385,499 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint32List> crateApiNetGameConnectedPeers({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_32_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameConnectedPeersConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameConnectedPeersConstMeta =>
+      const TaskConstMeta(
+        debugName: "NetGame_connected_peers",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiNetGameCreateRoom({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameCreateRoomConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameCreateRoomConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_create_room", argNames: ["that"]);
+
+  @override
+  Future<List<HostInfo>> crateApiNetGameDiscoveredHosts({
+    required NetGame that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_host_info,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameDiscoveredHostsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameDiscoveredHostsConstMeta =>
+      const TaskConstMeta(
+        debugName: "NetGame_discovered_hosts",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<NetEvent>> crateApiNetGameDrain({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_net_event,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameDrainConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameDrainConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_drain", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiNetGameEnter({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameEnterConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameEnterConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_enter", argNames: ["that"]);
+
+  @override
+  Future<bool> crateApiNetGameGameStarted({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameGameStartedConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameGameStartedConstMeta => const TaskConstMeta(
+    debugName: "NetGame_game_started",
+    argNames: ["that"],
+  );
+
+  @override
+  Future<bool> crateApiNetGameIsHost({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameIsHostConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameIsHostConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_is_host", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiNetGameJoin({
+    required NetGame that,
+    required int peerId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(peerId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameJoinConstMeta,
+        argValues: [that, peerId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameJoinConstMeta => const TaskConstMeta(
+    debugName: "NetGame_join",
+    argNames: ["that", "peerId"],
+  );
+
+  @override
+  Future<void> crateApiNetGameLeave({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameLeaveConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameLeaveConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_leave", argNames: ["that"]);
+
+  @override
+  Future<NetGame> crateApiNetGameNew({
+    required int myPeerId,
+    required String myName,
+    required String game,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(myPeerId, serializer);
+          sse_encode_String(myName, serializer);
+          sse_encode_String(game, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameNewConstMeta,
+        argValues: [myPeerId, myName, game],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameNewConstMeta => const TaskConstMeta(
+    debugName: "NetGame_new",
+    argNames: ["myPeerId", "myName", "game"],
+  );
+
+  @override
+  Future<Snapshot?> crateApiNetGamePlayLocal({
+    required NetGame that,
+    required int m,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(m, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGamePlayLocalConstMeta,
+        argValues: [that, m],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGamePlayLocalConstMeta => const TaskConstMeta(
+    debugName: "NetGame_play_local",
+    argNames: ["that", "m"],
+  );
+
+  @override
+  Future<Snapshot> crateApiNetGameReset({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameResetConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameResetConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_reset", argNames: ["that"]);
+
+  @override
+  Future<int> crateApiNetGameSeat({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_8,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameSeatConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameSeatConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_seat", argNames: ["that"]);
+
+  @override
+  Future<Snapshot> crateApiNetGameSnapshot({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameSnapshotConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameSnapshotConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_snapshot", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiNetGameStartGame({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameStartGameConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameStartGameConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_start_game", argNames: ["that"]);
+
+  @override
   Future<Difficulty> crateApiDefaultDifficulty() {
     return handler.executeNormal(
       NormalTask(
@@ -344,7 +886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 22,
             port: port_,
           );
         },
@@ -371,7 +913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 23,
             port: port_,
           );
         },
@@ -397,6 +939,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_GomokuSession => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_NetGame => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_NetGame => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame;
+
   @protected
   GomokuSession
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
@@ -404,6 +954,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return GomokuSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  NetGame
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NetGameImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -425,6 +984,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NetGame
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NetGameImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   GomokuSession
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
     dynamic raw,
@@ -434,9 +1002,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NetGame
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NetGameImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
   }
 
   @protected
@@ -452,15 +1035,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HostInfo dco_decode_host_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return HostInfo(
+      peerId: dco_decode_u_32(arr[0]),
+      name: dco_decode_String(arr[1]),
+      addr: dco_decode_String(arr[2]),
+      tcpPort: dco_decode_u_16(arr[3]),
+    );
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
   }
 
   @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<HostInfo> dco_decode_list_host_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_host_info).toList();
+  }
+
+  @protected
+  List<NetEvent> dco_decode_list_net_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_net_event).toList();
   }
 
   @protected
@@ -479,6 +1094,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  NetEvent dco_decode_net_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return NetEvent(
+      kind: dco_decode_i_32(arr[0]),
+      peerId: dco_decode_u_32(arr[1]),
+      name: dco_decode_String(arr[2]),
+      m: dco_decode_u_32(arr[3]),
+      hash: dco_decode_i_64(arr[4]),
+      seat: dco_decode_i_32(arr[5]),
+      board: dco_decode_list_prim_u_8_strict(arr[6]),
+      toMove: dco_decode_u_8(arr[7]),
+      outcome: dco_decode_opt_String(arr[8]),
+    );
   }
 
   @protected
@@ -507,6 +1141,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       outcome: dco_decode_opt_String(arr[4]),
       hash: dco_decode_u_64(arr[5]),
     );
+  }
+
+  @protected
+  int dco_decode_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -552,6 +1192,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NetGame
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NetGameImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   GomokuSession
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
     SseDeserializer deserializer,
@@ -576,6 +1228,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NetGame
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NetGameImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   GomokuSession
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
     SseDeserializer deserializer,
@@ -588,10 +1252,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NetGame
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return NetGameImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
   }
 
   @protected
@@ -608,9 +1290,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HostInfo sse_decode_host_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_peerId = sse_decode_u_32(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_addr = sse_decode_String(deserializer);
+    var var_tcpPort = sse_decode_u_16(deserializer);
+    return HostInfo(
+      peerId: var_peerId,
+      name: var_name,
+      addr: var_addr,
+      tcpPort: var_tcpPort,
+    );
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
   }
 
   @protected
@@ -621,6 +1324,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<HostInfo> sse_decode_list_host_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HostInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_host_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<NetEvent> sse_decode_list_net_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <NetEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_net_event(deserializer));
     }
     return ans_;
   }
@@ -644,6 +1371,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  NetEvent sse_decode_net_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_i_32(deserializer);
+    var var_peerId = sse_decode_u_32(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_m = sse_decode_u_32(deserializer);
+    var var_hash = sse_decode_i_64(deserializer);
+    var var_seat = sse_decode_i_32(deserializer);
+    var var_board = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_toMove = sse_decode_u_8(deserializer);
+    var var_outcome = sse_decode_opt_String(deserializer);
+    return NetEvent(
+      kind: var_kind,
+      peerId: var_peerId,
+      name: var_name,
+      m: var_m,
+      hash: var_hash,
+      seat: var_seat,
+      board: var_board,
+      toMove: var_toMove,
+      outcome: var_outcome,
+    );
   }
 
   @protected
@@ -688,6 +1440,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint16();
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
@@ -717,12 +1475,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
-  }
-
-  @protected
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
     GomokuSession self,
@@ -731,6 +1483,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as GomokuSessionImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    NetGame self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NetGameImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
@@ -763,6 +1528,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    NetGame self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NetGameImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
     GomokuSession self,
     SseSerializer serializer,
@@ -775,9 +1553,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+    NetGame self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as NetGameImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
   }
 
   @protected
@@ -796,9 +1593,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_host_info(HostInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.peerId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.addr, serializer);
+    sse_encode_u_16(self.tcpPort, serializer);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
   }
 
   @protected
@@ -807,6 +1619,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_host_info(
+    List<HostInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_host_info(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_net_event(
+    List<NetEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_net_event(item, serializer);
     }
   }
 
@@ -840,6 +1676,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_net_event(NetEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.kind, serializer);
+    sse_encode_u_32(self.peerId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_u_32(self.m, serializer);
+    sse_encode_i_64(self.hash, serializer);
+    sse_encode_i_32(self.seat, serializer);
+    sse_encode_list_prim_u_8_strict(self.board, serializer);
+    sse_encode_u_8(self.toMove, serializer);
+    sse_encode_opt_String(self.outcome, serializer);
   }
 
   @protected
@@ -877,6 +1727,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint16(self);
+  }
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint32(self);
@@ -903,12 +1759,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }
 
@@ -957,4 +1807,74 @@ class GomokuSessionImpl extends RustOpaque implements GomokuSession {
 
   Future<Snapshot> snapshot() =>
       RustLib.instance.api.crateApiGomokuSessionSnapshot(that: this);
+}
+
+@sealed
+class NetGameImpl extends RustOpaque implements NetGame {
+  // Not to be used by end users
+  NetGameImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  NetGameImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_NetGame,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_NetGame,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_NetGamePtr,
+  );
+
+  Future<Uint32List> connectedPeers() =>
+      RustLib.instance.api.crateApiNetGameConnectedPeers(that: this);
+
+  /// Host only: listen for peers and announce the room.
+  Future<void> createRoom() =>
+      RustLib.instance.api.crateApiNetGameCreateRoom(that: this);
+
+  Future<List<HostInfo>> discoveredHosts() =>
+      RustLib.instance.api.crateApiNetGameDiscoveredHosts(that: this);
+
+  /// Applies room events to the rules core (remote moves, snapshots) and
+  /// returns them for the UI. A rejected or hash-mismatched remote move
+  /// triggers a snapshot resync and is reported as a desync event.
+  Future<List<NetEvent>> drain() =>
+      RustLib.instance.api.crateApiNetGameDrain(that: this);
+
+  /// Starts discovery and housekeeping tasks.
+  Future<void> enter() => RustLib.instance.api.crateApiNetGameEnter(that: this);
+
+  Future<bool> gameStarted() =>
+      RustLib.instance.api.crateApiNetGameGameStarted(that: this);
+
+  Future<bool> isHost() =>
+      RustLib.instance.api.crateApiNetGameIsHost(that: this);
+
+  /// Connect to the host with the given peer id.
+  Future<void> join({required int peerId}) =>
+      RustLib.instance.api.crateApiNetGameJoin(that: this, peerId: peerId);
+
+  /// Stops networking and marks the session closed.
+  Future<void> leave() => RustLib.instance.api.crateApiNetGameLeave(that: this);
+
+  /// Applies our local move and ships it on the wire. `None` when it is not
+  /// our turn or the move is illegal.
+  Future<Snapshot?> playLocal({required int m}) =>
+      RustLib.instance.api.crateApiNetGamePlayLocal(that: this, m: m);
+
+  Future<Snapshot> reset() =>
+      RustLib.instance.api.crateApiNetGameReset(that: this);
+
+  /// Our seat: 1 for the host, 2 for a connected client.
+  Future<int> seat() => RustLib.instance.api.crateApiNetGameSeat(that: this);
+
+  Future<Snapshot> snapshot() =>
+      RustLib.instance.api.crateApiNetGameSnapshot(that: this);
+
+  /// Host only: start the game for everyone.
+  Future<void> startGame() =>
+      RustLib.instance.api.crateApiNetGameStartGame(that: this);
 }

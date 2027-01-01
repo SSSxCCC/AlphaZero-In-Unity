@@ -8,6 +8,9 @@ use flutter_rust_bridge::frb;
 use crate::ai::{self, Difficulty};
 use crate::game::{Game, GameState, Outcome};
 use crate::games::gomoku::Gomoku;
+use crate::net::game::NetGameCore;
+
+pub use crate::net::room::{HostInfo, NetEvent, RoomClient};
 
 /// Serializable view of a game state for the UI.
 #[frb]
@@ -99,6 +102,88 @@ impl GomokuSession {
             history: self.state.history.clone(),
         };
         self.snapshot()
+    }
+}
+
+/// A Gomoku session played over the LAN room. The frb surface delegates to
+/// [`NetGameCore`]; frb only collects functions defined in this module.
+#[frb(opaque)]
+pub struct NetGame {
+    core: NetGameCore,
+}
+
+impl NetGame {
+    pub fn new(my_peer_id: u32, my_name: String, game: String) -> Self {
+        Self {
+            core: NetGameCore::new(my_peer_id, my_name, game),
+        }
+    }
+
+    /// Starts discovery and housekeeping tasks.
+    pub fn enter(&self) {
+        self.core.enter();
+    }
+
+    /// Host only: listen for peers and announce the room.
+    pub fn create_room(&self) {
+        self.core.create_room();
+    }
+
+    /// Connect to the host with the given peer id.
+    pub fn join(&self, peer_id: u32) {
+        self.core.join(peer_id);
+    }
+
+    /// Host only: start the game for everyone.
+    pub fn start_game(&self) {
+        self.core.start_game();
+    }
+
+    pub fn is_host(&self) -> bool {
+        self.core.is_host()
+    }
+
+    pub fn game_started(&self) -> bool {
+        self.core.game_started()
+    }
+
+    /// Our seat: 1 for the host, 2 for a connected client.
+    pub fn seat(&self) -> u8 {
+        self.core.seat()
+    }
+
+    pub fn connected_peers(&self) -> Vec<u32> {
+        self.core.connected_peers()
+    }
+
+    pub fn discovered_hosts(&self) -> Vec<HostInfo> {
+        self.core.discovered_hosts()
+    }
+
+    /// Applies room events to the rules core (remote moves, snapshots) and
+    /// returns them for the UI. A rejected or hash-mismatched remote move
+    /// triggers a snapshot resync and is reported as a desync event.
+    pub fn drain(&self) -> Vec<NetEvent> {
+        self.core.drain()
+    }
+
+    /// Applies our local move and ships it on the wire. `None` when it is not
+    /// our turn or the move is illegal.
+    pub fn play_local(&self, m: u32) -> Option<Snapshot> {
+        self.core.play_local(m)
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.core.snapshot()
+    }
+
+    pub fn reset(&self) -> Snapshot {
+        self.core.reset()
+    }
+
+    /// Stops networking and marks the session closed.
+    pub fn leave(&self) {
+        self.core.leave();
     }
 }
 
