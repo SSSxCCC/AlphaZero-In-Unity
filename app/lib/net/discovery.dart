@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// UDP discovery port: every peer listens here, hosts broadcast every second.
+/// UDP discovery: every peer joins the multicast group and listens on the
+/// discovery port (or an ephemeral fallback); hosts announce every second.
 const int kDiscoveryPort = 45678;
+const String kDiscoveryGroup = '239.255.0.1';
 
 /// One-second heartbeat announcing a peer/room on the LAN.
 class Announce {
@@ -14,6 +16,7 @@ class Announce {
     required this.tcpPort,
     required this.isHost,
     required this.hostPeerId,
+    required this.port,
   });
 
   final String name;
@@ -23,6 +26,10 @@ class Announce {
   final bool isHost;
   final int hostPeerId;
 
+  /// UDP listen port of the announcing peer (may differ from 45678 when the
+  /// fixed port is taken, e.g. two instances on one machine).
+  final int port;
+
   Map<String, dynamic> toJson() => {
         'type': 'announce',
         'name': name,
@@ -31,6 +38,7 @@ class Announce {
         'tcpPort': tcpPort,
         'isHost': isHost,
         'hostPeerId': hostPeerId,
+        'port': port,
       };
 
   static Announce? tryParse(String raw) {
@@ -44,6 +52,7 @@ class Announce {
         tcpPort: j['tcpPort'] as int,
         isHost: j['isHost'] as bool,
         hostPeerId: j['hostPeerId'] as int,
+        port: (j['port'] as num?)?.toInt() ?? kDiscoveryPort,
       );
     } catch (_) {
       return null;
@@ -61,15 +70,36 @@ class Discovery {
   Timer? _timer;
   Announce Function()? _makeAnnounce;
 
+  /// The UDP port this peer listens on.
+  int listenPort = kDiscoveryPort;
+
   Future<void> start() async {
-    _socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, kDiscoveryPort);
-    _socket!.broadcastEnabled = true;
+    try {
+      _socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, kDiscoveryPort);
+      listenPort = kDiscoveryPort;
+    } on SocketException {
+      // Fixed port taken (e.g. second instance on this machine): use an
+      // ephemeral port and announce it so hosts can reply directly.
+      _socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      listenPort = _socket!.port;
+    }
+    _socket!.multicastLoopback = true;
+    _socket!.joinMulticast(InternetAddress(kDiscoveryGroup));
     _socket!.listen((event) {
       if (event != RawSocketEvent.read) return;
       final dg = _socket!.receive();
       if (dg == null) return;
       final a = Announce.tryParse(utf8.decode(dg.data));
-      if (a != null) _onAnnounce(a, dg.address);
+      if (a == null) return;
+      // Beacon addressed to a different UDP port than ours: reply with a
+      // unicast beacon so the sender's peer can hear us too.
+      if (a.port != listenPort) {
+        final make = _makeAnnounce;
+        if (make != null) {
+          _socket!.send(utf8.encode(jsonEncode(make())), dg.address, dg.port);
+        }
+      }
+      _onAnnounce(a, dg.address);
     });
   }
 
@@ -85,7 +115,8 @@ class Discovery {
     final s = _socket;
     final make = _makeAnnounce;
     if (s == null || make == null) return;
-    s.send(utf8.encode(jsonEncode(make())), InternetAddress.anyIPv4, kDiscoveryPort);
+    s.send(utf8.encode(jsonEncode(make())), InternetAddress(kDiscoveryGroup),
+        kDiscoveryPort);
   }
 
   void stopBroadcasting() {

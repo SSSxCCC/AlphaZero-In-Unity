@@ -46,6 +46,7 @@ class RoomController {
 
   bool isHost = false;
   bool gameStarted = false;
+  bool _wasConnected = false;
   int? _hostPeerId;
   InternetAddress? _hostAddr;
   int _hostTcpPort = 0;
@@ -72,7 +73,10 @@ class RoomController {
   Future<void> enter() async {
     _discovery = Discovery(onAnnounce: _onAnnounce);
     await _discovery!.start();
-    _housekeeping = Timer.periodic(const Duration(seconds: 2), (_) => _pruneStale());
+    _housekeeping = Timer.periodic(const Duration(seconds: 2), (_) {
+      _pruneStale();
+      _maybePromoteToHost();
+    });
     _reconnect = Timer.periodic(const Duration(seconds: 2), (_) => _tryReconnect());
     _onChange();
   }
@@ -96,6 +100,7 @@ class RoomController {
         tcpPort: _tcpHost?.port ?? 0,
         isHost: isHost,
         hostPeerId: isHost ? myPeerId : (_hostPeerId ?? myPeerId),
+        port: _discovery?.listenPort ?? kDiscoveryPort,
       );
 
   Future<void> join(DiscoveredHost d) async {
@@ -113,6 +118,7 @@ class RoomController {
       final link = await connectToHost(addr, port, myPeerId, myName,
           onClosed: _onClientClosed);
       _clientLink = link;
+      _wasConnected = true;
       link.messages.listen(_onClientMessage);
     } catch (_) {
       _clientLink = null;
@@ -132,7 +138,7 @@ class RoomController {
       if (!isHost && changedHost && _clientLink != null) {
         // Host migrated while we were connected: switch over.
         _connect(from, a.tcpPort);
-      } else if (!isHost && _clientLink == null) {
+      } else if (!isHost && _wasConnected && _clientLink == null) {
         _tryReconnect();
       }
     }
@@ -170,6 +176,8 @@ class RoomController {
       case 'start':
         gameStarted = true;
         _onGameStart(2);
+      case 'move':
+        _remoteMoves.add((m['m'] as int, (m['hash'] as num?)?.toInt() ?? -1));
       case 'snapshot':
         _onResync(m);
       case 'welcome':
@@ -187,7 +195,7 @@ class RoomController {
   }
 
   void _tryReconnect() {
-    if (isHost) return;
+    if (isHost || !_wasConnected) return;
     if (_clientLink != null) return;
     final addr = _hostAddr;
     if (addr == null || _hostTcpPort == 0) return;
