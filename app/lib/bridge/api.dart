@@ -31,6 +31,10 @@ abstract class GomokuSession implements RustOpaqueInterface {
 
   Future<Snapshot> reset();
 
+  /// Restores the position from a snapshot (resync after reconnect or
+  /// desync detection). History is kept for the replay log.
+  Future<Snapshot> restore({required List<int> board, required int toMove});
+
   Future<Snapshot> snapshot();
 }
 

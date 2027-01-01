@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 361058138;
+  int get rustContentHash => -1683737850;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -93,6 +93,12 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<Snapshot> crateApiGomokuSessionReset({required GomokuSession that});
+
+  Future<Snapshot> crateApiGomokuSessionRestore({
+    required GomokuSession that,
+    required List<int> board,
+    required int toMove,
+  });
 
   Future<Snapshot> crateApiGomokuSessionSnapshot({required GomokuSession that});
 
@@ -254,6 +260,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "GomokuSession_reset", argNames: ["that"]);
 
   @override
+  Future<Snapshot> crateApiGomokuSessionRestore({
+    required GomokuSession that,
+    required List<int> board,
+    required int toMove,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(board, serializer);
+          sse_encode_u_8(toMove, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiGomokuSessionRestoreConstMeta,
+        argValues: [that, board, toMove],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGomokuSessionRestoreConstMeta =>
+      const TaskConstMeta(
+        debugName: "GomokuSession_restore",
+        argNames: ["that", "board", "toMove"],
+      );
+
+  @override
   Future<Snapshot> crateApiGomokuSessionSnapshot({
     required GomokuSession that,
   }) {
@@ -268,7 +314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -298,7 +344,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 7,
             port: port_,
           );
         },
@@ -325,7 +371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -421,6 +467,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint32List;
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
   }
 
   @protected
@@ -578,6 +630,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint32List(len_);
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
   }
 
   @protected
@@ -762,6 +821,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -874,6 +945,15 @@ class GomokuSessionImpl extends RustOpaque implements GomokuSession {
 
   Future<Snapshot> reset() =>
       RustLib.instance.api.crateApiGomokuSessionReset(that: this);
+
+  /// Restores the position from a snapshot (resync after reconnect or
+  /// desync detection). History is kept for the replay log.
+  Future<Snapshot> restore({required List<int> board, required int toMove}) =>
+      RustLib.instance.api.crateApiGomokuSessionRestore(
+        that: this,
+        board: board,
+        toMove: toMove,
+      );
 
   Future<Snapshot> snapshot() =>
       RustLib.instance.api.crateApiGomokuSessionSnapshot(that: this);

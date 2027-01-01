@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:boardgame/fake_session.dart';
-import 'package:boardgame/main.dart';
+import 'package:boardgame/game_page.dart';
 
 void main() {
   testWidgets('human move triggers AI reply and board updates',

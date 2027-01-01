@@ -89,6 +89,17 @@ impl GomokuSession {
         self.state = self.game.apply(&self.state, m);
         Some(self.snapshot())
     }
+
+    /// Restores the position from a snapshot (resync after reconnect or
+    /// desync detection). History is kept for the replay log.
+    pub fn restore(&mut self, board: Vec<u8>, to_move: u8) -> Snapshot {
+        self.state = GameState {
+            board,
+            to_move,
+            history: self.state.history.clone(),
+        };
+        self.snapshot()
+    }
 }
 
 /// Registered games (for the future game-select screen).
