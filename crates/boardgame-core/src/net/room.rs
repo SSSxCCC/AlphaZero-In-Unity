@@ -1098,6 +1098,7 @@ async fn connect_client_loop(
                 {
                     let mut g = inner.lock().unwrap();
                     g.link_down = false;
+                    g.join_failed = false;
                     // Demote: election had made us host; the original host is
                     // back and we rejoin it as a client.
                     if g.is_host && g.promoted {

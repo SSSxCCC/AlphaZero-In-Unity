@@ -191,6 +191,14 @@ class _RoomPageState extends State<RoomPage> {
                       '主机未响应（可能已离开或房间已关闭），自动重试中…',
                       style: TextStyle(color: Colors.orange, fontSize: 12),
                     ),
+                  if (_started && !_isHost)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: FilledButton.tonal(
+                        onPressed: _enterGame,
+                        child: const Text('返回对局'),
+                      ),
+                    ),
                   if (_dbg.isNotEmpty)
                     Text(_dbg, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],

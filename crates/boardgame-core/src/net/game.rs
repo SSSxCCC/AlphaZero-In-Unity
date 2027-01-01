@@ -164,6 +164,11 @@ impl NetGameCore {
         Some(s)
     }
 
+    /// Ships a move with a caller-chosen hash; used to force desync paths.
+    pub fn relay_move(&self, m: u32, hash: u64) {
+        self.room.send_move(m, hash);
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         self.core.lock().unwrap().session.snapshot()
     }
@@ -178,5 +183,65 @@ impl NetGameCore {
     pub fn leave(&self) {
         self.core.lock().unwrap().started = false;
         self.room.leave();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::time::{sleep, Duration};
+
+    async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
+        for _ in 0..100 {
+            if let Some(v) = f() {
+                return v;
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+        panic!("wait_for timed out");
+    }
+
+    #[tokio::test]
+    async fn hash_mismatch_triggers_desync_and_resync() {
+        // A remote move whose hash disagrees with the local application must
+        // be reported as EV_DESYNC and fixed by a snapshot resync.
+        let host = NetGameCore::new(400, "DH".to_string(), "desync-test".to_string());
+        let peer = NetGameCore::new(410, "DP".to_string(), "desync-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        host.start_game();
+        wait_for(|| peer.game_started().then_some(())).await;
+
+        // Host ships a legal move but with a wrong hash.
+        host.relay_move(5, 999999);
+        let ev = wait_for(|| {
+            peer.drain()
+                .into_iter()
+                .find(|e| e.kind == EV_DESYNC)
+        })
+        .await;
+        assert_eq!(ev.m, 5, "desync must carry the offending move");
+
+        // The resync snapshot restores both sides to the same board (the UI
+        // polls drain(); do the same here).
+        wait_for(|| {
+            peer
+                .drain()
+                .into_iter()
+                .find(|e| e.kind == EV_SNAPSHOT)
+                .map(|_| ())
+        })
+        .await;
+        let hs = host.snapshot();
+        let ps = peer.snapshot();
+        assert_eq!(hs.board, ps.board, "boards must agree after resync");
+        assert_eq!(hs.to_move, ps.to_move, "turns must agree after resync");
+
+        host.leave();
+        peer.leave();
     }
 }
