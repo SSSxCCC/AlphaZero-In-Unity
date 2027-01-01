@@ -35,10 +35,10 @@ Windows + Android 一等支持；静止画面天然省电。
 - **五子棋完整可玩（Windows）**：人机对弈、难度选择、重新开局；已构建验证
 - **Android 构建打通**：cargo-ndk 交叉编译 arm64-v8a / x86_64 的 `libboardgame_core.so`，
   `flutter build apk --release` 产出可直接安装
-- **模拟器低显存调试**：`scripts/run-emulator.ps1` 以 SwiftShader 软件渲染 + 无窗口启动
-  （`-gpu guest -no-window`），显存占用从宿主 GPU 渲染的 ~1 GiB 降到 ~12 MiB，
-  渲染转移到 CPU/内存（qemu 进程约 3 GiB 系统内存）；adb 截图/注入在无头模式下全部可用。
-  显存紧张的机器上安卓调试应优先用该脚本而非默认宿主 GPU 渲染。
+- **模拟器低显存调试**：`scripts/run-emulator.ps1` 默认以 SwiftShader 软件渲染 + 可见窗口启动
+  （`-gpu guest`），显存净增 ~0（RTX 3080 实测窗口/无头均 <12 MiB），对比宿主 GPU 渲染的 ~1 GiB；
+  渲染转移到 CPU/内存（qemu 进程约 3 GiB 系统内存）。`-Headless` 去窗口纯 adb 调试
+  （截图/注入/uiautomator 无头全可用）。显存紧张的机器上安卓调试优先用该脚本。
 - **局域网联机（逻辑全部在 Rust 层）**：主菜单 → 选棋 → 房间页；主机每秒组播广播
   （239.255.0.1:45678，固定端口被占时自动回落到临时端口并带端口字段回包）；
   列表点击加入；主机点"开始游戏"开局（按加入顺序分配座位 1/2）；TCP 星型拓扑转发走子；
