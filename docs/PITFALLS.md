@@ -14,7 +14,9 @@
   处置：循环 `force-stop` 直到 `pidof` 为空再 `am start`。
 - **MIUI 注入点击需开发者选项「USB 调试（安全设置）」**：否则 `input tap` 报
   `SecurityException INJECT_EVENTS`；`sendevent /dev/input/event*` 亦 Permission denied。
-  开启后仍偶发失败时可重连 wireless adb（端口会变）。
+  **开启该开关后必须重启手机才生效**；重启后无线 adb 的 ip:端口通常会变，
+  需按新地址重连（`adb connect`）。重连后若首次注入仍偶发失败，再重连一次无线 adb
+  即可恢复（实测换端口后成功）。
 - **release 包 `debugPrint` 不可见、`run-as` 不可用**：诊断靠 Rust 侧 nlog 落盘
   （`/sdcard/Android/data/<pkg>/files/bg_net.log`）+ 房间页 UI 调试行。
 - **无线 adb 端口重启会变**：重连需新 `ip:port`（`adb connect`）。
