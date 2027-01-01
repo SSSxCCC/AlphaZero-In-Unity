@@ -80,7 +80,10 @@ impl GomokuSession {
 
     /// Computes and applies the AI move for the current side to move.
     /// Returns `None` if the game is over.
-    pub fn play_ai(&mut self, difficulty: Difficulty) -> Option<Snapshot> {
+    ///
+    /// Async on purpose: the search runs on a frb worker thread so the UI
+    /// isolate is never blocked, even for deep (Expert) searches.
+    pub async fn play_ai(&mut self, difficulty: Difficulty) -> Option<Snapshot> {
         if self.game.is_terminal(&self.state).is_some() {
             return None;
         }

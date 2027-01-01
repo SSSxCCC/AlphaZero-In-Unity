@@ -21,16 +21,17 @@ void main() {
     peer.enter();
     host.createRoom();
 
-    HostInfo? seen;
-    for (var i = 0; i < 100 && seen == null; i++) {
+    final seen = <HostInfo>[];
+    for (var i = 0; i < 100 && seen.isEmpty; i++) {
       final hosts = await peer.discoveredHosts();
-      if (hosts.isNotEmpty) seen = hosts.first;
+      if (hosts.isNotEmpty) seen.addAll(hosts);
       await Future.delayed(const Duration(milliseconds: 100));
     }
-    expect(seen, isNotNull, reason: 'peer discovers host');
-    print('seen: ${seen.name} ${seen.addr}:${seen.tcpPort}');
+    expect(seen, isNotEmpty, reason: 'peer discovers host');
+    final h = seen.first;
+    print('seen: ${h.name} ${h.addr}:${h.tcpPort}');
 
-    await peer.join(peerId: seen.peerId);
+    await peer.join(peerId: h.peerId);
     for (var i = 0; i < 100; i++) {
       final conn = await host.connectedPeers();
       if (conn.contains(202)) break;

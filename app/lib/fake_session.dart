@@ -9,6 +9,10 @@ import 'session.dart';
 class FakeBoardSession implements BoardSession {
   static const int size = 15;
 
+  /// Simulated AI think time (tests use it to verify the human's stone is
+  /// rendered while the AI is still searching).
+  Duration aiDelay = Duration.zero;
+
   final Uint8List board = Uint8List(size * size);
   int toMove = 1;
   String? outcome;
@@ -37,6 +41,8 @@ class FakeBoardSession implements BoardSession {
 
   @override
   Future<Snapshot?> playAi(Difficulty difficulty) async {
+    if (outcome != null) return null;
+    if (aiDelay > Duration.zero) await Future.delayed(aiDelay);
     if (outcome != null) return null;
     final empty = <int>[
       for (int i = 0; i < board.length; i++)

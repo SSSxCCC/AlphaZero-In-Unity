@@ -72,6 +72,10 @@ class _GomokuPageState extends State<GomokuPage> {
       if (mounted) setState(() => _busy = false);
       return;
     }
+    if (!mounted) return;
+    // Show the human's stone immediately; the AI search may take seconds
+    // (it runs on a Rust worker thread, so the UI stays responsive).
+    setState(() => _snap = snap);
     if (widget.externalUpdates == null && snap.outcome == null && snap.toMove == 2) {
       final ai = await session.playAi(_difficulty);
       if (ai != null) snap = ai;
