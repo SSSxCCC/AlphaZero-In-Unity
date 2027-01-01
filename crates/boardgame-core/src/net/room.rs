@@ -1332,6 +1332,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn host_leave_stops_announcements() {
+        // When the host leaves the room it must stop announcing, so the room
+        // disappears from other instances' discovery lists (stale entries
+        // expire within a few seconds).
+        let host = RoomClient::new(200, "HA".to_string(), "bcast-stop-test".to_string());
+        let peer = RoomClient::new(210, "PA".to_string(), "bcast-stop-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        wait_for(|| peer.discovered_hosts().first().cloned()).await;
+
+        host.leave();
+        wait_for(|| (peer.discovered_hosts().is_empty()).then_some(())).await;
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
     async fn duplicate_client_connections_keep_link_up() {
         // Reconnect race: the join loop and the health tick can both spawn a
         // client connection. When the stale one dies it must NOT flip the link

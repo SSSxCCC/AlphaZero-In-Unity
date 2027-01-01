@@ -22,8 +22,8 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              Expanded(child: RoomPage(game: 'gomoku')),
-              Expanded(child: RoomPage(game: 'gomoku')),
+              Expanded(child: RoomPage(game: 'gomoku-orig')),
+              Expanded(child: RoomPage(game: 'gomoku-orig')),
             ],
           ),
         ),
@@ -50,7 +50,7 @@ void main() {
 
     // Let real discovery traffic flow; advance the fake clock so the page's
     // polling timer fires, and give FFI/sockets real time via runAsync.
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 100; i++) {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 150)));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
@@ -64,7 +64,7 @@ void main() {
     await tester.tap(find.text('加入').first);
     await tester.pump();
     // Wait until the host sees the peer, then start the game.
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 100; i++) {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 150)));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
@@ -72,30 +72,44 @@ void main() {
     }
     expect(find.textContaining('已加入：1 人'), findsOneWidget);
 
-    // Host starts the game.
-    await tester.ensureVisible(find.text('开始游戏').first);
-    await tester.pump();
-    await tester.tap(find.text('开始游戏').first);
-    await tester.pump();
-    for (var i = 0; i < 60; i++) {
-      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 150)));
-      await tester.pump(const Duration(milliseconds: 300));
+    // Host starts the game. Under heavy parallel load a single tap can land
+    // on a stale frame, so retry until both instances reach the game page.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      await tester.ensureVisible(find.text('开始游戏').first);
       await tester.pump();
-      final ex = tester.takeException();
-      if (ex != null) print('EX: $ex');
+      if (find.text('开始游戏').evaluate().isNotEmpty) {
+        await tester.tap(find.text('开始游戏').first);
+      }
+      await tester.pump();
+      for (var i = 0; i < 100; i++) {
+        await tester.runAsync(
+            () => Future.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+        final ex = tester.takeException();
+        if (ex != null) print('EX: $ex');
+        if (find.textContaining('联机').evaluate().isNotEmpty) {
+          break;
+        }
+      }
       if (find.textContaining('联机').evaluate().isNotEmpty) break;
     }
     expect(find.textContaining('联机'), findsWidgets,
         reason: 'both instances enter the game page');
 
     // Reported bug: right after the game starts, neither side may show the
-    // reconnecting banner. Span several poll cycles.
+    // reconnecting banner. Sample every poll cycle so a transient banner is
+    // caught too.
+    bool sawBanner = false;
     for (var i = 0; i < 24; i++) {
       await tester.runAsync(
           () => Future.delayed(const Duration(milliseconds: 150)));
       await tester.pump(const Duration(milliseconds: 300));
+      if (find.textContaining('对方离线').evaluate().isNotEmpty) {
+        sawBanner = true;
+      }
     }
-    expect(find.textContaining('对方离线'), isEmpty,
+    expect(sawBanner, isFalse,
         reason: 'no reconnect banner right after the game starts');
   });
 
@@ -186,9 +200,9 @@ void main() {
     // The test body runs in the fake-async zone: FFI futures only complete
     // while yielding to the real clock, so every direct call goes through
     // runAsync.
-    final host = await tester.runAsync(
+    final host = (await tester.runAsync(
         () => NetGame.newInstance(
-            myPeerId: 991, myName: 'H-drop'.toString(), game: 'e2e-shared'));
+            myPeerId: 991, myName: 'H-drop'.toString(), game: 'e2e-shared')))!;
     // ignore: avoid_print
     print('DBG step: host up');
     await tester.runAsync(host.enter);

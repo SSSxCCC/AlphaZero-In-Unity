@@ -143,8 +143,6 @@ class _RoomPageState extends State<RoomPage> {
 
   @override
   void dispose() {
-    // ignore: avoid_print
-    print('DBG room dispose leave=${_room != null}');
     _poll?.cancel();
     _probeCtl.dispose();
     _room?.leave();
