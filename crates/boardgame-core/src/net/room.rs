@@ -16,6 +16,9 @@ use super::protocol::{Announce, Msg, decode, decode_announce, encode, encode_ann
 
 pub const DISCOVERY_PORT: u16 = 45678;
 pub const DISCOVERY_GROUP: &str = "239.255.0.1";
+/// Preferred TCP port for the host, so clients behind NAT (e.g. the Android
+/// emulator's slirp) can join by address without receiving multicast.
+pub const HOST_TCP_PORT: u16 = 45679;
 
 /// Log to stderr and, on platforms that expose a home directory (Android),
 /// append the same line to `bg_net.log` so headless devices keep diagnostics.
@@ -335,6 +338,36 @@ impl RoomClient {
         });
     }
 
+    /// Direct TCP join by address, for networks where multicast/broadcast do
+    /// not cross the NAT (e.g. the Android emulator's slirp): no discovery
+    /// needed, the host listens on [`HOST_TCP_PORT`] as well.
+    pub fn join_by_address(&self, ip: String) {
+        let inner = self.inner.clone();
+        let ev = self.ev_tx.clone();
+        let peer = self.my_peer_id;
+        let name = self.my_name.clone();
+        runtime().spawn(async move {
+            let addr: std::net::IpAddr = match ip.trim().parse() {
+                Ok(a) => a,
+                Err(_) => {
+                    nlog(&format!("join_by_address bad ip: {ip}"));
+                    return;
+                }
+            };
+            nlog(&format!("join_by_address {addr}:{HOST_TCP_PORT}"));
+            let ok = connect_client_loop(
+                inner,
+                ev,
+                peer,
+                name,
+                std::net::SocketAddr::new(addr, HOST_TCP_PORT),
+                HOST_TCP_PORT,
+            )
+            .await;
+            nlog(&format!("join_by_address ok={ok}"));
+        });
+    }
+
     /// Host only: start the game for everyone.
     pub fn start_game(&self) {
         if !self.inner.lock().unwrap().is_host {
@@ -474,9 +507,17 @@ impl RoomClient {
 
 fn spawn_tcp_host_task(inner: Arc<Mutex<Inner>>, ev: mpsc::UnboundedSender<NetEvent>) {
     runtime().spawn(async move {
-        let listener = match tokio::net::TcpListener::bind("0.0.0.0:0").await {
+        // Prefer a fixed port so NAT clients can join by address; fall back
+        // to an ephemeral port when it is taken.
+        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", HOST_TCP_PORT)).await {
             Ok(l) => l,
-            Err(_) => return,
+            Err(e) => {
+                nlog(&format!("fixed tcp bind failed: {e}; ephemeral"));
+                match tokio::net::TcpListener::bind("0.0.0.0:0").await {
+                    Ok(l) => l,
+                    Err(_) => return,
+                }
+            }
         };
         inner.lock().unwrap().host_port = listener.local_addr().unwrap().port();
         loop {

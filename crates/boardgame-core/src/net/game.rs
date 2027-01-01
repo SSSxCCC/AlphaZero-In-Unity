@@ -58,6 +58,10 @@ impl NetGameCore {
         self.room.probe(ip);
     }
 
+    pub fn join_by_address(&self, ip: String) {
+        self.room.join_by_address(ip);
+    }
+
     /// Discovery diagnostics string for on-device debugging.
     pub fn debug(&self) -> String {
         self.room.debug()

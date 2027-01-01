@@ -144,6 +144,11 @@ impl NetGame {
         self.core.probe(ip);
     }
 
+    /// Direct TCP join by address (fixed host port); no discovery needed.
+    pub fn join_by_address(&self, ip: String) {
+        self.core.join_by_address(ip);
+    }
+
     /// Discovery diagnostics string for on-device debugging.
     pub fn debug(&self) -> String {
         self.core.debug()

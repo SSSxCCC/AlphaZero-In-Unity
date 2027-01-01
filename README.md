@@ -42,9 +42,12 @@ Windows + Android 一等支持；静止画面天然省电。
   Dart 侧只轮询 `NetGame.drain()` 渲染状态，后续做无 UI 服务器可直接复用
   `RoomClient`（`cargo run -p boardgame-core --bin net_server` 可无头验证）。
   房间页另支持「按地址连接」（对目标 IP 单播探测 12×1s），组播被 AP 隔离时可用。
-  两个平台坑：Android release 清单必须声明 `INTERNET`（缺失时所有 socket 调用
-  返回 EPERM，仅 debug/profile 清单自带该权限时最易漏）；Android 模拟器 slirp NAT
-  在部分环境客机↔宿主 UDP/TCP 双向不通，实测需真机 + 同网段 WiFi。
+  平台坑：Android release 清单必须声明 `INTERNET`（缺失时所有 socket 调用返回
+  EPERM；该权限只在 debug/profile 清单里自带，release 最易漏）。早期把模拟器
+  "客机↔宿主不通" 归因于 slirp NAT，实为同一 EPERM 所掩盖——补权限后模拟器
+  slirp 下组播发现/加入/对弈全部走通（真机同网段实测亦通过）。
+  主机 TCP 监听优先固定端口 45679（被占才回落临时端口），房间页"按地址连接"
+  走该端口的直连 TCP（`join_by_address`），NAT 后发现包丢失时仍可手动加入。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
 - 测试：Rust 18 项 + Flutter 7 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过

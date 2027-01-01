@@ -205,7 +205,12 @@ class _RoomPageState extends State<RoomPage> {
                 OutlinedButton(
                   onPressed: (room == null || _probeCtl.text.trim().isEmpty)
                       ? null
-                      : () => room.probe(ip: _probeCtl.text.trim()),
+                      : () {
+                          // Direct TCP join (fixed host port): works even when
+                          // multicast/broadcast do not cross NAT (emulator slirp).
+                          room.joinByAddress(ip: _probeCtl.text.trim());
+                          room.probe(ip: _probeCtl.text.trim());
+                        },
                   child: const Text('按地址连接'),
                 ),
               ],
