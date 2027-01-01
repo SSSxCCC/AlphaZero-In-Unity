@@ -29,6 +29,7 @@ class _GomokuPageState extends State<GomokuPage> {
   Snapshot? _snap;
   bool _busy = false;
   Difficulty _difficulty = Difficulty.normal;
+  final GlobalKey _boxKey = GlobalKey();
 
   @override
   void initState() {
@@ -132,31 +133,44 @@ class _GomokuPageState extends State<GomokuPage> {
           ),
         ],
       ),
-      body: Center(
-        child: _snap == null
-            ? const CircularProgressIndicator()
-            : AspectRatio(
-                aspectRatio: 1,
-                child: LayoutBuilder(
-                  builder: (context, cons) {
-                    final size = _snap!.size;
-                    final cell = cons.maxWidth / size;
-                    return GestureDetector(
-                      onTapDown: (d) {
-                        final c =
-                            (d.localPosition.dx / cell).floor().clamp(0, size - 1);
-                        final r =
-                            (d.localPosition.dy / cell).floor().clamp(0, size - 1);
-                        _tapCell(r * size + c);
-                      },
-                      child: CustomPaint(
-                        size: Size(cons.maxWidth, cons.maxWidth),
-                        painter: _BoardPainter(_snap!.board, size, cell),
-                      ),
-                    );
-                  },
-                ),
+      body: LayoutBuilder(
+        builder: (context, cons) {
+          if (_snap == null) return const Center(child: CircularProgressIndicator());
+          final side = (cons.maxWidth < cons.maxHeight ? cons.maxWidth : cons.maxHeight) - 24;
+          return Center(
+            child: Container(
+              key: _boxKey,
+              width: side,
+              height: side,
+              // 木质棋盘底色，黑棋/白棋都清晰可见
+              decoration: BoxDecoration(
+                color: const Color(0xFFE0A860),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black54, blurRadius: 12),
+                ],
               ),
+              padding: const EdgeInsets.all(10),
+              child: LayoutBuilder(
+                builder: (context, inner) {
+                  final size = _snap!.size;
+                  final cell = inner.maxWidth / size;
+                  return GestureDetector(
+                    onTapDown: (d) {
+                      final c = (d.localPosition.dx / cell).floor().clamp(0, size - 1);
+                      final r = (d.localPosition.dy / cell).floor().clamp(0, size - 1);
+                      _tapCell(r * size + c);
+                    },
+                    child: CustomPaint(
+                      size: Size(inner.maxWidth, inner.maxWidth),
+                      painter: _BoardPainter(_snap!.board, size, cell),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -172,7 +186,7 @@ class _BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size canvasSize) {
     final grid = Paint()
-      ..color = Colors.white38
+      ..color = Colors.black54
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 0; i <= size; i++) {

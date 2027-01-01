@@ -54,13 +54,19 @@ Windows + Android 一等支持；静止画面天然省电。
 
 - [x] flutter_rust_bridge 接线（Dart ↔ Rust）
 - [x] Flutter 棋盘 UI + 五子棋人机对弈跑通（Windows）
-- [ ] Android 构建（cargo-ndk + jniLibs 集成）
-- [ ] 局域网联机（走子消息 + 局面哈希校验）
+- [x] Android 构建（cargo-ndk + jniLibs 集成，APK 可产出）
+- [x] 局域网联机：组播发现（每秒广播）/ 加入 / 主机开局 / 走子转发 /
+      哈希校验 + 快照重同步 / 断线重连 / 主机掉线迁移（最小 peer id 晋升）
+- [x] 难度分级（搜索深度 + 随机温度，简单/普通/困难/专家）
+- [x] 棋盘木质底色 UI（黑/白棋清晰可读）
+- [x] Windows 打包脚本 `scripts/build-windows.ps1`
+- [ ] 真机双设备局域网实测（Windows × Android）
+- [ ] 发现层升级：mDNS/NSD 服务发现（对组播被 AP 隔离的网络更稳）
+- [ ] 跨 NAT 联机：WebRTC data channel（STUN/TURN）或 QUIC 打洞 + 中继兜底
+- [ ] Android 打包脚本（一键 cargo-ndk + flutter build apk）
 - [ ] 通用 MCTS 树复用与多线程
 - [ ] 四子棋、黑白棋规则接入
 - [ ] 训练管线（自对弈数据生成 → burn 训练 → 权重加载）
-- [ ] 难度分级（预算 + 温度）
-- [ ] Windows / Android 打包脚本
 
 ## 开发命令
 
