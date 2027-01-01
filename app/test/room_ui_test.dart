@@ -115,4 +115,93 @@ void main() {
     // The manual-address card must also be present.
     expect(find.text('按地址连接'), findsOneWidget);
   });
+
+  /// Shared harness: pump N keyed room pages and wait until the first one's
+  /// create button is enabled (Rust room clients ready).
+  Future<void> pumpRooms(WidgetTester tester, int count, List<String> keys) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (var i = 0; i < count; i++)
+                Expanded(
+                  key: ValueKey<String>(keys[i]),
+                  child: RoomPage(game: 'e2e-shared'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 300));
+      // Some instances may already be in the game page (no create button);
+      // only poll while at least one client page is showing it.
+      if (find.widgetWithText(OutlinedButton, '创建房间（主机）').evaluate().isEmpty) {
+        continue;
+      }
+      final btn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '创建房间（主机）').first);
+      if (btn.onPressed != null) break;
+    }
+  }
+
+  Future<bool> waitFor(WidgetTester tester, bool Function() cond,
+      {int rounds = 60}) async {
+    for (var i = 0; i < rounds; i++) {
+      if (cond()) return true;
+      await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    return cond();
+  }
+
+  // NOTE: late join (a client joining an already-started game) is covered by
+  // the Rust test `late_join_receives_game_start` in crates/boardgame-core;
+  // pumping a third widget page mid-test proved flaky against Flutter's
+  // element reuse, so the UI-level reproduction lives at the core level.
+
+  testWidgets('room UI: host leaving shows reconnecting banner on client',
+      (WidgetTester tester) async {
+    await pumpRooms(tester, 2, ['host', 'c1']);
+
+    await tester.tap(find.text('创建房间（主机）').first);
+    await tester.pump();
+    await waitFor(tester, () => find.text('加入').evaluate().isNotEmpty);
+    await tester.ensureVisible(find.text('加入').first);
+    await tester.pump();
+    await tester.tap(find.text('加入').first);
+    await tester.pump();
+    await waitFor(tester, () => find.textContaining('已加入：1 人').evaluate().isNotEmpty);
+    await tester.ensureVisible(find.text('开始游戏').first);
+    await tester.pump();
+    await tester.tap(find.text('开始游戏').first);
+    await tester.pump();
+    await waitFor(tester, () => find.textContaining('联机').evaluate().length >= 2);
+
+    // Drop the host entirely: the client must show the reconnect banner.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Expanded(
+                key: ValueKey<String>('c1'),
+                child: RoomPage(game: 'e2e-shared'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await waitFor(tester, () => find.textContaining('对方离线').evaluate().isNotEmpty);
+    expect(find.textContaining('对方离线'), findsWidgets,
+        reason: 'client shows reconnecting banner after host drop');
+  });
 }

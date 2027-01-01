@@ -111,6 +111,8 @@ type SnapshotFn = Arc<dyn Fn() -> (Vec<u8>, u8, Option<String>) + Send + Sync>;
 struct Inner {
     is_host: bool,
     game_started: bool,
+    /// Game tag of the started game; late joiners get a Start message too.
+    game: String,
     was_connected: bool,
     /// Set by leave(): stops the reconnect loops.
     stopped: bool,
@@ -389,7 +391,11 @@ impl RoomClient {
         if !self.inner.lock().unwrap().is_host {
             return;
         }
-        self.inner.lock().unwrap().game_started = true;
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.game_started = true;
+            g.game = self.game.clone();
+        }
         self.broadcast(&Msg::Start { game: self.game.clone() });
         let mut ev = NetEvent::new(EV_GAME_START);
         ev.seat = 1;
@@ -822,6 +828,18 @@ async fn handle_host_conn(
         .write_all(encode(&Msg::Welcome { peer_id }).as_bytes())
         .await;
 
+    // Late joiners (or reconnecting clients) must enter the game too: if the
+    // game is already running, push Start right after Welcome.
+    let (started, game) = {
+        let g = inner.lock().unwrap();
+        (g.game_started, g.game.clone())
+    };
+    if started {
+        let _ = writer
+            .write_all(encode(&Msg::Start { game: game }).as_bytes())
+            .await;
+    }
+
     // All outbound writes for this peer go through its writer task.
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     runtime().spawn(async move {
@@ -1079,6 +1097,30 @@ mod tests {
         host.leave();
         a.leave();
         b.leave();
+    }
+
+    #[tokio::test]
+    async fn late_join_receives_game_start() {
+        // A client that joins after the game started must still enter it.
+        let host = RoomClient::new(100, "H5".to_string(), "latejoin-test".to_string());
+        let peer = RoomClient::new(110, "P5".to_string(), "latejoin-test".to_string());
+        host.enter();
+        host.create_room();
+        host.start_game();
+
+        peer.enter();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        let ev = wait_for(|| {
+            peer.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_GAME_START)
+        })
+        .await;
+        assert_eq!(ev.seat, 2, "late joiner takes seat 2");
+
+        host.leave();
+        peer.leave();
     }
 
     #[tokio::test]
