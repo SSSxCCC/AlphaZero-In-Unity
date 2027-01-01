@@ -87,11 +87,13 @@ Windows + Android 一等支持；静止画面天然省电。
       删除 Dart 网层；附无头 `net_server` 二进制）
 - [x] 难度分级（搜索深度 + 随机温度，简单/普通/困难/专家）
 - [x] 棋盘木质底色 UI（黑/白棋清晰可读）
-- [x] Windows 打包脚本 `scripts/build-windows.ps1`
+- [x] 打包脚本：`scripts/build-windows.ps1`（Windows）、`scripts/build-all.ps1`
+      （一键 Windows exe + Android APK：Rust 重编 → cargo-ndk 两 ABI →
+      flutter build windows/apk → dll 哈希同步校验，自动清理占用 dll 的进程）
 - [x] 真机双设备局域网实测（Windows × Android：发现/加入/开局/双向走子/回合标签）
 - [ ] 发现层升级：mDNS/NSD 服务发现（对组播被 AP 隔离的网络更稳）
 - [ ] 跨 NAT 联机：WebRTC data channel（STUN/TURN）或 QUIC 打洞 + 中继兜底
-- [ ] Android 打包脚本（一键 cargo-ndk + flutter build apk）
+- [x] Android 打包脚本（一键 cargo-ndk + flutter build apk，并入 `scripts/build-all.ps1`）
 - [ ] 通用 MCTS 树复用与多线程
 - [ ] 四子棋、黑白棋规则接入
 - [ ] 训练管线（自对弈数据生成 → burn 训练 → 权重加载）
