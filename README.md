@@ -2,6 +2,8 @@
 
 几十种热门棋类的人机/局域网对战合集，重构自原 Unity 版 AlphaZero-In-Unity。
 
+开发环境踩坑与调试经验见 [`docs/PITFALLS.md`](docs/PITFALLS.md)（换机/新会话先读它）。
+
 ## 分支说明
 
 | 分支 | 用途 |
