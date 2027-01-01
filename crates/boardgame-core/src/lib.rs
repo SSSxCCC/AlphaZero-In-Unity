@@ -7,7 +7,11 @@
 //!
 //! Every game implements [`crate::game::Game`].
 
+mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. */
+
+pub mod ai;
 pub mod alphabeta;
+pub mod api;
 pub mod game;
 pub mod games;
 pub mod mcts;

@@ -28,8 +28,11 @@ Windows + Android 一等支持；静止画面天然省电。
 - 五子棋规则 + 线窗启发评估器
 - 通用 PUCT MCTS（随机 rollout 版，节点结构为后续接入神经网络预留）
 - Negamax + alpha-beta 引擎（第一档棋 / 低难度 AI）
+- **AI 难度分级**：简单/普通/困难/专家（候选点搜索 + 深度分级）
+- **flutter_rust_bridge 接线**：Flutter UI 只调 Rust 核心（规则 + AI），零规则重复实现
+- **五子棋完整可玩（Windows）**：人机对弈、难度选择、重新开局；已构建验证
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
-- 测试：规则、评估、回放哈希一致性、MCTS 找杀、alpha-beta 堵三连（11 项全过）
+- 测试：Rust 14 项 + Flutter 2 项，全部通过
 
 ## AI 算法路线
 
@@ -42,8 +45,9 @@ Windows + Android 一等支持；静止画面天然省电。
 
 ## 路线图
 
-- [ ] flutter_rust_bridge 接线（Dart ↔ Rust）
-- [ ] Flutter 棋盘 UI + 五子棋人机对弈跑通
+- [x] flutter_rust_bridge 接线（Dart ↔ Rust）
+- [x] Flutter 棋盘 UI + 五子棋人机对弈跑通（Windows）
+- [ ] Android 构建（cargo-ndk + jniLibs 集成）
 - [ ] 局域网联机（走子消息 + 局面哈希校验）
 - [ ] 通用 MCTS 树复用与多线程
 - [ ] 四子棋、黑白棋规则接入

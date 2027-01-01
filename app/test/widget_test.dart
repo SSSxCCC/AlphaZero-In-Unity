@@ -1,19 +1,48 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:boardgame/fake_session.dart';
 import 'package:boardgame/main.dart';
 
 void main() {
-  testWidgets('board renders and accepts a tap', (WidgetTester tester) async {
-    await tester.pumpWidget(const BoardGameApp());
+  testWidgets('human move triggers AI reply and board updates',
+      (WidgetTester tester) async {
+    final fake = FakeBoardSession();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GomokuPage(createSession: () async => fake),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-    // App shows the gomoku page.
-    expect(find.text('五子棋（占位 AI）'), findsOneWidget);
+    expect(find.textContaining('你的回合'), findsOneWidget);
 
-    // Tap the center of the board; the AI responds after its delay.
+    // Tap the center of the board.
     await tester.tap(find.byType(GomokuPage));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
-    expect(find.text('五子棋（占位 AI）'), findsOneWidget);
+    // Human stone placed and AI replied.
+    expect(fake.board.any((v) => v == 1), isTrue);
+    expect(fake.board.any((v) => v == 2), isTrue);
+    expect(find.textContaining('你的回合'), findsOneWidget);
+  });
+
+  testWidgets('restart clears the board', (WidgetTester tester) async {
+    final fake = FakeBoardSession();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GomokuPage(createSession: () async => fake),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(GomokuPage));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+
+    expect(fake.board.every((v) => v == 0), isTrue);
+    expect(find.textContaining('你的回合'), findsOneWidget);
   });
 }

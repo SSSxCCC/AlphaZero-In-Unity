@@ -1,11 +1,53 @@
-import 'dart:math';
+import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
+import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const BoardGameApp());
+import 'bridge/ai.dart';
+import 'bridge/api.dart';
+import 'bridge/frb_generated.dart';
+import 'session.dart';
 
-/// 棋类合集入口。当前为五子棋占位界面：
-/// TODO: 规则与 AI 全部走 Rust core（flutter_rust_bridge），本文件只做 UI。
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await RustLib.init(externalLibrary: ExternalLibrary.open(_nativeLibName()));
+  } catch (e) {
+    runApp(_InitErrorApp(error: '$e'));
+    return;
+  }
+  runApp(const BoardGameApp());
+}
+
+String _nativeLibName() {
+  if (Platform.isWindows) return 'boardgame_core.dll';
+  return 'libboardgame_core.so';
+}
+
+class _InitErrorApp extends StatelessWidget {
+  const _InitErrorApp({required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Rust 核心加载失败（先构建：cargo build --release -p boardgame-core）\n\n$error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 棋类合集入口。五子棋已接入 Rust 核心（规则 + alpha-beta AI）。
 class BoardGameApp extends StatelessWidget {
   const BoardGameApp({super.key});
 
@@ -20,151 +62,162 @@ class BoardGameApp extends StatelessWidget {
   }
 }
 
-const int boardSize = 15;
-
 class GomokuPage extends StatefulWidget {
-  const GomokuPage({super.key});
+  const GomokuPage({super.key, this.createSession});
+
+  /// Injection point for widget tests.
+  final Future<BoardSession> Function()? createSession;
 
   @override
   State<GomokuPage> createState() => _GomokuPageState();
 }
 
 class _GomokuPageState extends State<GomokuPage> {
-  // 0 = empty, 1 = human, 2 = AI.
-  // TODO: replace with Rust `Game` core state via flutter_rust_bridge.
-  List<int> board = List.filled(boardSize * boardSize, 0);
-  int toMove = 1;
-  int? winner; // null = ongoing, 0 = draw
-  final Random rng = Random();
+  BoardSession? _session;
+  Snapshot? _snap;
+  bool _busy = false;
+  Difficulty _difficulty = Difficulty.normal;
 
-  void tapCell(int idx) {
-    if (winner != null || board[idx] != 0 || toMove != 1) return;
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final session = await (widget.createSession?.call() ?? defaultSession());
+    final snap = await session.snapshot();
+    if (!mounted) return;
     setState(() {
-      board[idx] = 1;
-      toMove = 2;
-    });
-    if (_checkWin(1)) {
-      setState(() => winner = 1);
-      return;
-    }
-    // Placeholder AI: random move. Rust MCTS / alpha-beta will plug in here.
-    Future.delayed(const Duration(milliseconds: 250), () {
-      if (!mounted) return;
-      final empty = <int>[
-        for (int i = 0; i < board.length; i++)
-          if (board[i] == 0) i,
-      ];
-      if (empty.isEmpty) {
-        setState(() => winner = 0);
-        return;
-      }
-      final m = empty[rng.nextInt(empty.length)];
-      setState(() {
-        board[m] = 2;
-        toMove = 1;
-        if (_checkWin(2)) winner = 2;
-      });
+      _session = session;
+      _snap = snap;
     });
   }
 
-  bool _checkWin(int p) {
-    const dirs = [
-      [0, 1],
-      [1, 0],
-      [1, 1],
-      [1, -1],
-    ];
-    for (int r = 0; r < boardSize; r++) {
-      for (int c = 0; c < boardSize; c++) {
-        if (board[r * boardSize + c] != p) continue;
-        for (final d in dirs) {
-          final pr = r - d[0];
-          final pc = c - d[1];
-          if (pr >= 0 &&
-              pc >= 0 &&
-              pr < boardSize &&
-              pc < boardSize &&
-              board[pr * boardSize + pc] == p) {
-            continue; // not the start of the run
-          }
-          int count = 0;
-          int rr = r;
-          int cc = c;
-          while (rr >= 0 &&
-              cc >= 0 &&
-              rr < boardSize &&
-              cc < boardSize &&
-              board[rr * boardSize + cc] == p) {
-            count++;
-            rr += d[0];
-            cc += d[1];
-          }
-          if (count >= 5) return true;
-        }
-      }
+  bool get _finished => _snap?.outcome != null;
+
+  Future<void> _tapCell(int idx) async {
+    final session = _session;
+    if (session == null || _busy || _finished) return;
+    setState(() => _busy = true);
+    var snap = await session.playHuman(idx);
+    if (snap == null) {
+      if (mounted) setState(() => _busy = false);
+      return;
     }
-    return false;
+    if (snap.outcome == null && snap.toMove == 2) {
+      final ai = await session.playAi(_difficulty);
+      if (ai != null) snap = ai;
+    }
+    if (!mounted) return;
+    setState(() {
+      _snap = snap;
+      _busy = false;
+    });
+  }
+
+  Future<void> _restart() async {
+    final session = _session;
+    if (session == null) return;
+    setState(() => _busy = true);
+    final snap = await session.reset();
+    if (!mounted) return;
+    setState(() {
+      _snap = snap;
+      _busy = false;
+    });
   }
 
   String get _status {
-    if (winner == null) return '五子棋（占位 AI）';
-    if (winner == 1) return '你赢了！';
-    if (winner == 2) return 'AI 赢了';
-    return '平局';
+    final outcome = _snap?.outcome;
+    if (outcome == null) return _busy ? 'AI 思考中…' : '你的回合';
+    if (outcome == 'draw') return '平局';
+    if (outcome == 'win:1') return '你赢了！';
+    return 'AI 赢了';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_status)),
-      body: Center(
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: LayoutBuilder(
-            builder: (context, cons) {
-              final cell = cons.maxWidth / boardSize;
-              return GestureDetector(
-                onTapDown: (d) {
-                  final c = (d.localPosition.dx / cell).floor().clamp(0, boardSize - 1);
-                  final r = (d.localPosition.dy / cell).floor().clamp(0, boardSize - 1);
-                  tapCell(r * boardSize + c);
-                },
-                child: CustomPaint(
-                  size: Size(cons.maxWidth, cons.maxWidth),
-                  painter: _BoardPainter(board, cell),
-                ),
-              );
-            },
+      appBar: AppBar(
+        title: Text('五子棋 · $_status'),
+        actions: [
+          if (_snap != null)
+            DropdownButton<Difficulty>(
+              value: _difficulty,
+              dropdownColor: Colors.grey[850],
+              underline: const SizedBox(),
+              onChanged: _busy
+                  ? null
+                  : (d) {
+                      if (d != null) setState(() => _difficulty = d);
+                    },
+              items: const [
+                DropdownMenuItem(value: Difficulty.easy, child: Text('简单')),
+                DropdownMenuItem(value: Difficulty.normal, child: Text('普通')),
+                DropdownMenuItem(value: Difficulty.hard, child: Text('困难')),
+                DropdownMenuItem(value: Difficulty.expert, child: Text('专家')),
+              ],
+            ),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: '重新开局',
+            onPressed: _busy ? null : _restart,
           ),
-        ),
+        ],
+      ),
+      body: Center(
+        child: _snap == null
+            ? const CircularProgressIndicator()
+            : AspectRatio(
+                aspectRatio: 1,
+                child: LayoutBuilder(
+                  builder: (context, cons) {
+                    final size = _snap!.size;
+                    final cell = cons.maxWidth / size;
+                    return GestureDetector(
+                      onTapDown: (d) {
+                        final c = (d.localPosition.dx / cell).floor().clamp(0, size - 1);
+                        final r = (d.localPosition.dy / cell).floor().clamp(0, size - 1);
+                        _tapCell(r * size + c);
+                      },
+                      child: CustomPaint(
+                        size: Size(cons.maxWidth, cons.maxWidth),
+                        painter: _BoardPainter(_snap!.board, size, cell),
+                      ),
+                    );
+                  },
+                ),
+              ),
       ),
     );
   }
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.board, this.cell);
+  _BoardPainter(this.board, this.size, this.cell);
 
-  final List<int> board;
+  final Uint8List board;
+  final int size;
   final double cell;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size canvasSize) {
     final grid = Paint()
       ..color = Colors.white38
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    for (int i = 0; i <= boardSize; i++) {
+    for (int i = 0; i <= size; i++) {
       final off = i * cell;
-      canvas.drawLine(Offset(off, 0), Offset(off, size.height), grid);
-      canvas.drawLine(Offset(0, off), Offset(size.width, off), grid);
+      canvas.drawLine(Offset(off, 0), Offset(off, canvasSize.height), grid);
+      canvas.drawLine(Offset(0, off), Offset(canvasSize.width, off), grid);
     }
     final black = Paint()..color = Colors.black87;
     final white = Paint()..color = Colors.white;
     final radius = cell * 0.4;
-    for (int r = 0; r < boardSize; r++) {
-      for (int c = 0; c < boardSize; c++) {
-        final v = board[r * boardSize + c];
+    for (int r = 0; r < size; r++) {
+      for (int c = 0; c < size; c++) {
+        final v = board[r * size + c];
         if (v == 0) continue;
         final center = Offset((c + 0.5) * cell, (r + 0.5) * cell);
         canvas.drawCircle(center, radius, v == 1 ? black : white);

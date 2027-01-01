@@ -6,3 +6,7 @@ description = "Shared rules + AI core for the board game collection (Rust single
 
 [dependencies]
 rand = "0.9"
+flutter_rust_bridge = "=2.13.0"
+
+[lib]
+crate-type = ["lib", "cdylib"]

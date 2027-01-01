@@ -1,0 +1,95 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'bridge/ai.dart';
+import 'bridge/api.dart';
+import 'session.dart';
+
+/// Pure-Dart fake session for widget tests (random AI).
+class FakeBoardSession implements BoardSession {
+  static const int size = 15;
+
+  final Uint8List board = Uint8List(size * size);
+  int toMove = 1;
+  String? outcome;
+  final Random rng = Random(1);
+
+  @override
+  Future<Snapshot> snapshot() async => Snapshot(
+        board: Uint8List.fromList(board),
+        size: size,
+        toMove: toMove,
+        history: Uint32List(0),
+        outcome: outcome,
+        hash: BigInt.zero,
+      );
+
+  @override
+  Future<Snapshot?> playHuman(int m) async {
+    if (outcome != null || m < 0 || m >= board.length || board[m] != 0) {
+      return null;
+    }
+    board[m] = 1;
+    toMove = 2;
+    _checkEnd();
+    return snapshot();
+  }
+
+  @override
+  Future<Snapshot?> playAi(Difficulty difficulty) async {
+    if (outcome != null) return null;
+    final empty = <int>[
+      for (int i = 0; i < board.length; i++)
+        if (board[i] == 0) i,
+    ];
+    if (empty.isEmpty) return null;
+    final m = empty[rng.nextInt(empty.length)];
+    board[m] = 2;
+    toMove = 1;
+    _checkEnd();
+    return snapshot();
+  }
+
+  @override
+  Future<Snapshot> reset() async {
+    board.fillRange(0, board.length, 0);
+    toMove = 1;
+    outcome = null;
+    return snapshot();
+  }
+
+  void _checkEnd() {
+    const dirs = [
+      [0, 1],
+      [1, 0],
+      [1, 1],
+      [1, -1],
+    ];
+    for (int r = 0; r < size; r++) {
+      for (int c = 0; c < size; c++) {
+        final p = board[r * size + c];
+        if (p == 0) continue;
+        for (final d in dirs) {
+          final pr = r - d[0];
+          final pc = c - d[1];
+          if (pr >= 0 && pc >= 0 && pr < size && pc < size && board[pr * size + pc] == p) {
+            continue;
+          }
+          int count = 0;
+          int rr = r;
+          int cc = c;
+          while (rr >= 0 && cc >= 0 && rr < size && cc < size && board[rr * size + cc] == p) {
+            count++;
+            rr += d[0];
+            cc += d[1];
+          }
+          if (count >= 5) {
+            outcome = 'win:$p';
+            return;
+          }
+        }
+      }
+    }
+    if (board.every((v) => v != 0)) outcome = 'draw';
+  }
+}
