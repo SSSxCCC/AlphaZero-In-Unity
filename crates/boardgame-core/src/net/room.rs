@@ -112,6 +112,11 @@ struct Inner {
     is_host: bool,
     game_started: bool,
     was_connected: bool,
+    /// Set by leave(): stops the reconnect loops.
+    stopped: bool,
+    /// Client side: true while the TCP link to the host is down (after having
+    /// been up), false again once reconnected. UI shows "peer offline".
+    link_down: bool,
     host_peer_id: u32,
     host_addr: Option<SocketAddr>,
     host_port: u16,
@@ -218,6 +223,8 @@ impl RoomClient {
         let name2 = self.my_name.clone();
         let game2 = self.game.clone();
         let mut g = self.inner.lock().unwrap();
+        g.stopped = false;
+        g.link_down = false;
         g.tasks.push(runtime().spawn(async move {
             discovery_loop(inner1, ev1, my, name1, game1).await;
         }));
@@ -303,15 +310,20 @@ impl RoomClient {
         )
     }
 
-    /// Connects to the discovered host with the given peer id, retrying until
-    /// the link is up (the host may not have published its TCP port yet).
+    /// Connects to the discovered host with the given peer id and keeps the
+    /// link alive: retries until the host's TCP port is published, and after a
+    /// mid-game link drop reconnects automatically (the host answers a
+    /// SnapshotRequest on Welcome, so the client resyncs from its state).
     pub fn join(&self, peer_id: u32) {
         let inner = self.inner.clone();
         let ev = self.ev_tx.clone();
         let peer = self.my_peer_id;
         let name = self.my_name.clone();
         runtime().spawn(async move {
-            for _ in 0..60 {
+            loop {
+                if inner.lock().unwrap().stopped {
+                    return;
+                }
                 let target = inner
                     .lock()
                     .unwrap()
@@ -320,7 +332,7 @@ impl RoomClient {
                     .map(|(a, addr, _)| (*addr, a.tcp_port))
                     .filter(|(_, p)| *p > 0);
                 if let Some((addr, port)) = target {
-                    let ok = connect_client_loop(
+                    connect_client_loop(
                         inner.clone(),
                         ev.clone(),
                         peer,
@@ -329,9 +341,7 @@ impl RoomClient {
                         port,
                     )
                     .await;
-                    if ok {
-                        return;
-                    }
+                    // Link up and later dropped (or never established): retry.
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
@@ -355,16 +365,22 @@ impl RoomClient {
                 }
             };
             nlog(&format!("join_by_address {addr}:{HOST_TCP_PORT}"));
-            let ok = connect_client_loop(
-                inner,
-                ev,
-                peer,
-                name,
-                std::net::SocketAddr::new(addr, HOST_TCP_PORT),
-                HOST_TCP_PORT,
-            )
-            .await;
-            nlog(&format!("join_by_address ok={ok}"));
+            loop {
+                if inner.lock().unwrap().stopped {
+                    return;
+                }
+                connect_client_loop(
+                    inner.clone(),
+                    ev.clone(),
+                    peer,
+                    name.clone(),
+                    std::net::SocketAddr::new(addr, HOST_TCP_PORT),
+                    HOST_TCP_PORT,
+                )
+                .await;
+                // Link dropped: reconnect (host resyncs us on Welcome).
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
         });
     }
 
@@ -489,9 +505,15 @@ impl RoomClient {
         out
     }
 
+    /// Client side: false while the TCP link to the host is down.
+    pub fn link_up(&self) -> bool {
+        !self.inner.lock().unwrap().link_down
+    }
+
     /// Stops everything.
     pub fn leave(&self) {
         let mut g = self.inner.lock().unwrap();
+        g.stopped = true;
         for t in g.tasks.drain(..) {
             t.abort();
         }
@@ -819,18 +841,23 @@ async fn handle_host_conn(
     e.name = name;
     let _ = ev.send(e);
 
-    // Send the initial snapshot.
+    // Send the initial snapshot through the map entry (it must stay the only
+    // sender so that leave() clearing the map closes the writer task and the
+    // peer sees a TCP FIN for link-down detection).
     {
         let g = inner.lock().unwrap();
         if let Some(f) = &g.snapshot_fn {
             let (board, to_move, outcome) = f();
-            let _ = tx.send(encode(&Msg::Snapshot {
-                board,
-                to_move,
-                outcome,
-            }));
+            if let Some(w) = g.writers.get(&peer_id) {
+                let _ = w.send(encode(&Msg::Snapshot {
+                    board,
+                    to_move,
+                    outcome,
+                }));
+            }
         }
     }
+    drop(tx);
 
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
@@ -853,11 +880,14 @@ async fn handle_host_conn(
                 let g = inner.lock().unwrap();
                 if let Some(f) = &g.snapshot_fn {
                     let (board, to_move, outcome) = f();
-                    let _ = tx.send(encode(&Msg::Snapshot {
+                    let payload = encode(&Msg::Snapshot {
                         board,
                         to_move,
                         outcome,
-                    }));
+                    });
+                    if let Some(w) = g.writers.get(&peer_id) {
+                        let _ = w.send(payload);
+                    }
                 }
             }
             // Client-driven state change (reset / finished game): apply it on
@@ -931,6 +961,7 @@ async fn connect_client_loop(
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
             Some(Msg::Welcome { .. }) => {
+                inner.lock().unwrap().link_down = false;
                 let _ = host_tx.send(encode(&Msg::SnapshotRequest));
             }
             Some(Msg::Start { .. }) => {
@@ -960,6 +991,7 @@ async fn connect_client_loop(
         }
     }
     inner.lock().unwrap().client_writer = None;
+    inner.lock().unwrap().link_down = true;
     true
 }
 
@@ -1047,6 +1079,32 @@ mod tests {
         host.leave();
         a.leave();
         b.leave();
+    }
+
+    #[tokio::test]
+    async fn client_link_down_and_auto_reconnect() {
+        let host = RoomClient::new(80, "H4".to_string(), "linkdown-test".to_string());
+        let peer = RoomClient::new(90, "P4".to_string(), "linkdown-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        assert!(peer.link_up(), "link must be up while connected");
+
+        // Sudden host drop: the client must notice (link_down) ...
+        host.leave();
+        wait_for(|| (!peer.link_up()).then_some(())).await;
+
+        // ... and reconnect automatically once the host comes back.
+        host.enter();
+        host.create_room();
+        wait_for(|| peer.link_up().then_some(())).await;
+
+        host.leave();
+        peer.leave();
     }
 
     #[tokio::test]

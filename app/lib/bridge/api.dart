@@ -89,6 +89,11 @@ abstract class NetGame implements RustOpaqueInterface {
     game: game,
   );
 
+  /// True while the opponent is reachable: host -> any peer connected;
+  /// client -> the TCP link to the host is up. The UI shows an
+  /// "opponent offline / reconnecting" banner when this is false.
+  Future<bool> opponentOnline();
+
   /// Applies our local move and ships it on the wire. `None` when it is not
   /// our turn or the move is illegal.
   Future<Snapshot?> playLocal({required int m});

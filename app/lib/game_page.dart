@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +34,9 @@ class _GomokuPageState extends State<GomokuPage> {
   bool _myTurn = true;
   /// Seat in net play (1 or 2); 0 in single-player. Drives the win label.
   int _seat = 0;
+  /// Net play only: false while the opponent's link is down (reconnecting).
+  bool _online = true;
+  Timer? _onlinePoll;
   Difficulty _difficulty = Difficulty.normal;
   final GlobalKey _boxKey = GlobalKey();
 
@@ -47,6 +52,7 @@ class _GomokuPageState extends State<GomokuPage> {
   @override
   void dispose() {
     widget.externalUpdates?.removeListener(_onExternal);
+    _onlinePoll?.cancel();
     super.dispose();
   }
 
@@ -67,6 +73,20 @@ class _GomokuPageState extends State<GomokuPage> {
       _snap = snap;
     });
     await _updateTurn();
+    if (session is NetBoardSession) {
+      _onlinePoll = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+        _pollOnline(session);
+      });
+      _pollOnline(session);
+    }
+  }
+
+  /// Polls opponent reachability so the status line can show a reconnecting
+  /// banner while the link is down (both sides keep retrying in Rust).
+  Future<void> _pollOnline(NetBoardSession session) async {
+    final online = await session.game.opponentOnline();
+    if (!mounted) return;
+    if (online != _online) setState(() => _online = online);
   }
 
   /// In LAN mode the seat decides whose turn it is; the label must not claim
@@ -126,6 +146,7 @@ class _GomokuPageState extends State<GomokuPage> {
   String get _status {
     final outcome = _snap?.outcome;
     if (outcome == null) {
+      if (!_online) return '对方离线，重连中…';
       if (_busy) return 'AI 思考中…';
       return _myTurn ? '你的回合' : '对方回合';
     }

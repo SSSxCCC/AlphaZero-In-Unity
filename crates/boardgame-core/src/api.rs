@@ -181,6 +181,13 @@ impl NetGame {
         self.core.connected_peers()
     }
 
+    /// True while the opponent is reachable: host -> any peer connected;
+    /// client -> the TCP link to the host is up. The UI shows an
+    /// "opponent offline / reconnecting" banner when this is false.
+    pub fn opponent_online(&self) -> bool {
+        self.core.opponent_online()
+    }
+
     pub fn discovered_hosts(&self) -> Vec<HostInfo> {
         self.core.discovered_hosts()
     }

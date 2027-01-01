@@ -92,6 +92,16 @@ impl NetGameCore {
         self.room.connected_peers()
     }
 
+    /// Opponent reachability: host -> any peer connected; client -> the TCP
+    /// link to the host is up (false while it reconnects after a drop).
+    pub fn opponent_online(&self) -> bool {
+        if self.room.is_host() {
+            !self.room.connected_peers().is_empty()
+        } else {
+            self.room.link_up()
+        }
+    }
+
     pub fn discovered_hosts(&self) -> Vec<HostInfo> {
         self.room.discovered_hosts()
     }
