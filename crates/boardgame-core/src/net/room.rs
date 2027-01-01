@@ -141,6 +141,12 @@ struct Inner {
     /// last one dies, so a stale duplicate connection tearing down does not
     /// raise a false "peer offline" while another connection is alive.
     conns: i64,
+    /// Set when election (not create_room) made us host. A promoted client
+    /// keeps watching for its original host: when the host returns and
+    /// announces, the promoted side rejoins it and demotes itself.
+    promoted: bool,
+    /// True while a demote-rejoin connect attempt is in flight.
+    rejoin_pending: bool,
     udp: Option<Arc<TokioUdpSocket>>,
     broadcast_on: bool,
     snapshot_fn: Option<SnapshotFn>,
@@ -240,6 +246,8 @@ impl RoomClient {
         g.stopped = false;
         g.link_down = false;
         g.join_failed = false;
+        g.promoted = false;
+        g.rejoin_pending = false;
         // leave() aborts connect tasks without their exit handlers running.
         g.conns = 0;
         g.tasks.push(runtime().spawn(async move {
@@ -792,17 +800,21 @@ async fn housekeeping_loop(
     loop {
         tick.tick().await;
         let now = Instant::now();
-        let (min_alive, is_host, was_connected, has_client, host_addr, host_port, seen_host) = {
+        let (min_alive, is_host, was_connected, has_client, host_addr, host_port, seen_host, promoted, rejoin_pending, other_host) = {
             let mut g = inner.lock().unwrap();
             g.discovered
                 .retain(|_, (_, _, t)| now.duration_since(*t) < Duration::from_secs(6));
             let mut alive: Vec<u32> = vec![my];
             let mut seen = false;
-            for (id, (a, _, t)) in &g.discovered {
+            let mut other: Option<SocketAddr> = None;
+            for (id, (a, sa, t)) in &g.discovered {
                 if now.duration_since(*t) < Duration::from_secs(4) {
                     alive.push(*id);
                     if a.is_host {
                         seen = true;
+                        if *id != my && other.is_none() {
+                            other = Some(SocketAddr::new(sa.ip(), a.tcp_port));
+                        }
                     }
                 }
             }
@@ -816,6 +828,9 @@ async fn housekeeping_loop(
                 g.host_addr,
                 g.host_port,
                 seen,
+                g.promoted,
+                g.rejoin_pending,
+                other,
             )
         };
         // Reconnect after a drop.
@@ -831,14 +846,36 @@ async fn housekeeping_loop(
                 inner.lock().unwrap().tasks.push(h);
             }
         }
+        // Promoted client watching for its original host: if a host other
+        // than us is announcing again (the dropped host returned), rejoin it
+        // and demote. connect_client_loop demotes on Welcome.
+        if is_host && promoted && other_host.is_some() && !rejoin_pending {
+            let target = other_host.unwrap();
+            let inner2 = inner.clone();
+            let inner3 = inner.clone();
+            let ev2 = ev.clone();
+            let nm = name.clone();
+            {
+                let mut g = inner.lock().unwrap();
+                g.rejoin_pending = true;
+            }
+            let h = runtime().spawn(async move {
+                connect_client_loop(inner2, ev2, my, nm, target, target.port()).await;
+                let mut g = inner3.lock().unwrap();
+                g.rejoin_pending = false;
+            });
+            inner.lock().unwrap().tasks.push(h);
+        }
         // Election: lowest live peer id takes over hosting. We are always
-        // alive, so the list is seeded with our own id.
-        if !is_host && (was_connected || seen_host) && min_alive == Some(my) {
+        // alive, so the list is seeded with our own id. Skipped while we
+        // already hold a client link (a returned host we rejoined).
+        if !is_host && !has_client && (was_connected || seen_host) && min_alive == Some(my) {
             {
                 let mut g = inner.lock().unwrap();
                 g.is_host = true;
                 g.host_peer_id = my;
                 g.broadcast_on = true;
+                g.promoted = true;
             }
             let i2 = inner.clone();
             let e2 = ev.clone();
@@ -1058,7 +1095,17 @@ async fn connect_client_loop(
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
             Some(Msg::Welcome { .. }) => {
-                inner.lock().unwrap().link_down = false;
+                {
+                    let mut g = inner.lock().unwrap();
+                    g.link_down = false;
+                    // Demote: election had made us host; the original host is
+                    // back and we rejoin it as a client.
+                    if g.is_host && g.promoted {
+                        g.is_host = false;
+                        g.promoted = false;
+                        g.broadcast_on = false;
+                    }
+                }
                 eprintln!("[net] client got Welcome, requesting snapshot");
                 let _ = host_tx.send(encode(&Msg::SnapshotRequest));
             }
@@ -1328,6 +1375,39 @@ mod tests {
         .await;
 
         host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn host_return_demotes_promoted_client() {
+        // Host drops -> client is promoted. Original host returns and hosts
+        // again -> the promoted client must rejoin it and demote, so both
+        // end up connected to the returning host.
+        let host = RoomClient::new(300, "R1".to_string(), "demote-test".to_string());
+        let peer = RoomClient::new(310, "R2".to_string(), "demote-test".to_string());
+        host.enter();
+        peer.enter();
+        host.set_snapshot_provider(|| (vec![0u8; 225], 1, None));
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+
+        host.leave();
+        wait_for(|| (peer.is_host()).then_some(())).await;
+        eprintln!("[t] peer promoted");
+
+        let back = RoomClient::new(320, "R3".to_string(), "demote-test".to_string());
+        back.enter();
+        back.create_room();
+        eprintln!("[t] back hosting");
+        wait_for(|| (!back.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] peer rejoined back");
+        assert!(!peer.is_host(), "rejoined client must demote");
+        assert!(peer.link_up(), "rejoined client link must be up");
+
+        host.leave();
+        back.leave();
         peer.leave();
     }
 
