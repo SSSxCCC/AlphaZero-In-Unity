@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 
 if (Test-Path "D:\flutter\bin") { $env:Path = "D:\flutter\bin;" + $env:Path }
+if (Test-Path "$env:USERPROFILE\.cargo\bin") { $env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path }
 
 Write-Host "== building Rust core =="
 Push-Location $root
@@ -16,5 +17,8 @@ flutter build windows --release
 Pop-Location
 
 $dir = "$root\app\build\windows\x64\runner\Release"
+# A running boardgame.exe locks the dll; stop it before replacing.
+Get-Process boardgame -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 1
 Copy-Item "$root\target\release\boardgame_core.dll" $dir -Force
 Write-Host "done: $dir\boardgame.exe"

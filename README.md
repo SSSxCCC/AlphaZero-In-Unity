@@ -13,6 +13,27 @@
 - 走子哈希不一致时触发快照 resync（`EV_DESYNC`），两端以主机状态为准重新对齐。
 - 主机离开后客户端可被提升为主机（host election），避免房间整体失效。
 
+## 构建
+
+前置条件：Rust 工具链与 `cargo-ndk`（`cargo install cargo-ndk`）、
+Flutter SDK、Android SDK 与 NDK（脚本内 `ANDROID_NDK_HOME` 路径按本机修改）；
+Windows 桌面版另需 Visual Studio 的 C++ 桌面开发工作负载。
+
+| 命令 | 产物 |
+|---|---|
+| `powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1` | Windows exe + Android APK（一键全量） |
+| `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1` | 仅 Windows exe |
+| `powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1` | 仅 Android APK |
+
+三个脚本都会重编 Rust 核心并把最新产物打包进去（Windows 的 dll、
+Android 的 arm64-v8a/x86_64 双 ABI so），`build-all.ps1` 另做 dll 哈希同步校验，
+Windows 脚本会自动结束占用 dll 的 boardgame 进程。
+
+产物路径：`app\build\windows\x64\runner\Release\boardgame.exe`、
+`app\build\app\outputs\flutter-apk\app-release.apk`。
+
+测试：`cargo test`（Rust 规则/AI/联机）、`flutter test`（Dart UI 无头闭环）。
+
 ## 分支说明
 
 | 分支 | 用途 |
