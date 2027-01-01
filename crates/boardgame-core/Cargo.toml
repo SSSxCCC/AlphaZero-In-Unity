@@ -1,0 +1,8 @@
+[package]
+name = "boardgame-core"
+version.workspace = true
+edition.workspace = true
+description = "Shared rules + AI core for the board game collection (Rust single source of truth)."
+
+[dependencies]
+rand = "0.9"

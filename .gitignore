@@ -1,0 +1,14 @@
+# Rust
+target/
+Cargo.lock.crates-io.tmp
+
+# Flutter / Dart
+app/build/
+app/.dart_tool/
+app/flutter_export_environment.sh
+
+# Unity (legacy, kept until refactor matures)
+Unity Project/Library/
+Unity Project/Temp/
+Unity Project/Logs/
+Unity Project/obj/

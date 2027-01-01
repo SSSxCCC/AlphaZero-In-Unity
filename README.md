@@ -1,15 +1,61 @@
-# AlphaZero-In-Unity
-Several board game AI, which are trained based on AlphaZero, used in a Unity game.
+# 棋类合集（Board Game Collection）
 
-I write a simple AlphaZero framework, implement ConnectFour AI, Reversi AI, Gobang AI, and create a unity game to play with those AI.
+几十种热门棋类的人机/局域网对战合集，重构自原 Unity 版 AlphaZero-In-Unity。
 
-我写了一个简单的AlphaZero框架，实现了四子棋AI，翻转棋AI，五子棋AI，并创建了一个可以和这些AI下棋的unity游戏。
+## 分支说明
 
-AlphaZero Reference: [Mastering the game of Go without human knowledge](https://www.nature.com/articles/nature24270.pdf), [Mastering Chess and Shogi by Self-Play with a General Reinforcement Learning Algorithm](https://arxiv.org/pdf/1712.01815v1.pdf).
+| 分支 | 用途 |
+|---|---|
+| `master` | 主分支。重构成熟后由开发分支覆盖 |
+| `legacy-archive` | 旧 Unity 版代码存档（已推送远端），重构覆盖 master 后在此追溯历史 |
+| `refactor/boardgame` | 当前开发分支：新架构骨架 |
 
-![image](https://github.com/SSSxCCC/AlphaZero-In-Unity/raw/master/demo/1.jpg)
-![image](https://github.com/SSSxCCC/AlphaZero-In-Unity/raw/master/demo/2.jpg)
-![image](https://github.com/SSSxCCC/AlphaZero-In-Unity/raw/master/demo/3.jpg)
-![image](https://github.com/SSSxCCC/AlphaZero-In-Unity/raw/master/demo/4.jpg)
+## 技术栈
 
-博客（blog）：https://blog.csdn.net/SSSxCCC/article/details/86563666
+- **Rust（`crates/boardgame-core`）**：规则 + AI 的唯一真源。所有棋类实现统一 `Game` trait，
+  同一套代码供训练（自对弈数据生成）、运行时 AI、回放日志/联机校验使用。
+- **Flutter（`app/`）**：UI 与联机传输层。通过 flutter_rust_bridge 调用 Rust 核心，
+  不做任何规则判定。
+- **训练**：与核心同语言（Rust），不再依赖 Python。
+
+选择理由：单一规则源杜绝训练/运行时漂移；无编辑器依赖，AI 可完成
+开发→测试→打包全闭环（`cargo test` / `flutter test` / `flutter build`）；
+Windows + Android 一等支持；静止画面天然省电。
+
+## 已实现
+
+- `Game` trait：合法走法 / 落子 / 终局判定 / 局面哈希（回放一致性契约）
+- 五子棋规则 + 线窗启发评估器
+- 通用 PUCT MCTS（随机 rollout 版，节点结构为后续接入神经网络预留）
+- Negamax + alpha-beta 引擎（第一档棋 / 低难度 AI）
+- 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
+- 测试：规则、评估、回放哈希一致性、MCTS 找杀、alpha-beta 堵三连（11 项全过）
+
+## AI 算法路线
+
+按棋类分档，统一 `best_move(state, budget)` 接口，难度 = 搜索预算 + 温度采样：
+
+1. **小棋盘可解类**（四子棋/黑白棋等）：alpha-beta + 置换表 + 残局库，免训练
+2. **中等复杂度**（象棋/国际象棋等）：改良 AlphaZero（PUCTSB、树复用、对称增强、
+   内置置换表），burn/candle 训练
+3. **带运气类**（Ludo/双陆棋等）：MCTS chance node + rollout
+
+## 路线图
+
+- [ ] flutter_rust_bridge 接线（Dart ↔ Rust）
+- [ ] Flutter 棋盘 UI + 五子棋人机对弈跑通
+- [ ] 局域网联机（走子消息 + 局面哈希校验）
+- [ ] 通用 MCTS 树复用与多线程
+- [ ] 四子棋、黑白棋规则接入
+- [ ] 训练管线（自对弈数据生成 → burn 训练 → 权重加载）
+- [ ] 难度分级（预算 + 温度）
+- [ ] Windows / Android 打包脚本
+
+## 开发命令
+
+```powershell
+cargo test                                        # Rust 核心测试
+cargo run -p boardgame-core --bin selfplay        # 自对弈冒烟
+cd app; flutter test                              # Dart 测试
+cd app; flutter build apk                         # Android 打包（配置好后）
+```
