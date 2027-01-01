@@ -102,6 +102,11 @@ impl NetGameCore {
         }
     }
 
+    /// True while client join attempts keep failing (dead/stale host).
+    pub fn join_failed(&self) -> bool {
+        self.room.join_failed()
+    }
+
     pub fn discovered_hosts(&self) -> Vec<HostInfo> {
         self.room.discovered_hosts()
     }

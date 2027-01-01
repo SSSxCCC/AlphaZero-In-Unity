@@ -188,6 +188,11 @@ impl NetGame {
         self.core.opponent_online()
     }
 
+    /// True while client join attempts keep failing (dead/stale host).
+    pub fn join_failed(&self) -> bool {
+        self.core.join_failed()
+    }
+
     pub fn discovered_hosts(&self) -> Vec<HostInfo> {
         self.core.discovered_hosts()
     }

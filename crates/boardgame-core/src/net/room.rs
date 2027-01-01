@@ -119,16 +119,28 @@ struct Inner {
     /// Client side: true while the TCP link to the host is down (after having
     /// been up), false again once reconnected. UI shows "peer offline".
     link_down: bool,
+    /// Client side: true while join attempts keep failing (stale or dead
+    /// host), so the UI can say so instead of looking unresponsive.
+    join_failed: bool,
     host_peer_id: u32,
     host_addr: Option<SocketAddr>,
     host_port: u16,
     listen_port: u16,
     discovered: HashMap<u32, (Announce, SocketAddr, Instant)>,
     connected: HashMap<u32, String>,
-    /// Host mode: one writer task per peer.
-    writers: HashMap<u32, mpsc::UnboundedSender<String>>,
+    /// Host mode: one writer task per peer, tagged with the connection
+    /// generation that owns the entry (reconnect race guard).
+    writers: HashMap<u32, (mpsc::UnboundedSender<String>, u64)>,
     /// Client mode: writer for the link to the host.
     client_writer: Option<mpsc::UnboundedSender<String>>,
+    /// Monotonic id per client connect task; `client_gen` marks which task
+    /// currently owns `client_writer`.
+    conn_seq: u64,
+    client_gen: u64,
+    /// Number of live client connect tasks. The link flag flips only when the
+    /// last one dies, so a stale duplicate connection tearing down does not
+    /// raise a false "peer offline" while another connection is alive.
+    conns: i64,
     udp: Option<Arc<TokioUdpSocket>>,
     broadcast_on: bool,
     snapshot_fn: Option<SnapshotFn>,
@@ -198,7 +210,7 @@ impl RoomClient {
 
     fn broadcast(&self, msg: &Msg) {
         let g = self.inner.lock().unwrap();
-        for w in g.writers.values() {
+        for (w, _) in g.writers.values() {
             let _ = w.send(encode(msg));
         }
     }
@@ -227,6 +239,9 @@ impl RoomClient {
         let mut g = self.inner.lock().unwrap();
         g.stopped = false;
         g.link_down = false;
+        g.join_failed = false;
+        // leave() aborts connect tasks without their exit handlers running.
+        g.conns = 0;
         g.tasks.push(runtime().spawn(async move {
             discovery_loop(inner1, ev1, my, name1, game1).await;
         }));
@@ -321,7 +336,8 @@ impl RoomClient {
         let ev = self.ev_tx.clone();
         let peer = self.my_peer_id;
         let name = self.my_name.clone();
-        runtime().spawn(async move {
+        // Tracked so leave() aborts the retry loop and drops the socket.
+        let h = runtime().spawn(async move {
             loop {
                 if inner.lock().unwrap().stopped {
                     return;
@@ -334,7 +350,7 @@ impl RoomClient {
                     .map(|(a, addr, _)| (*addr, a.tcp_port))
                     .filter(|(_, p)| *p > 0);
                 if let Some((addr, port)) = target {
-                    connect_client_loop(
+                    let ok = connect_client_loop(
                         inner.clone(),
                         ev.clone(),
                         peer,
@@ -344,10 +360,15 @@ impl RoomClient {
                     )
                     .await;
                     // Link up and later dropped (or never established): retry.
+                    inner.lock().unwrap().join_failed = !ok;
+                } else {
+                    // No live entry for the host: the room is stale/unreachable.
+                    inner.lock().unwrap().join_failed = true;
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
+        self.inner.lock().unwrap().tasks.push(h);
     }
 
     /// Direct TCP join by address, for networks where multicast/broadcast do
@@ -358,7 +379,8 @@ impl RoomClient {
         let ev = self.ev_tx.clone();
         let peer = self.my_peer_id;
         let name = self.my_name.clone();
-        runtime().spawn(async move {
+        // Tracked so leave() aborts the retry loop and drops the socket.
+        let h = runtime().spawn(async move {
             let addr: std::net::IpAddr = match ip.trim().parse() {
                 Ok(a) => a,
                 Err(_) => {
@@ -371,7 +393,7 @@ impl RoomClient {
                 if inner.lock().unwrap().stopped {
                     return;
                 }
-                connect_client_loop(
+                let ok = connect_client_loop(
                     inner.clone(),
                     ev.clone(),
                     peer,
@@ -381,9 +403,11 @@ impl RoomClient {
                 )
                 .await;
                 // Link dropped: reconnect (host resyncs us on Welcome).
+                inner.lock().unwrap().join_failed = !ok;
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
+        self.inner.lock().unwrap().tasks.push(h);
     }
 
     /// Host only: start the game for everyone.
@@ -430,7 +454,7 @@ impl RoomClient {
                 to_move,
                 outcome,
             };
-            for w in g.writers.values() {
+            for (w, _) in g.writers.values() {
                 let _ = w.send(encode(&msg));
             }
         }
@@ -444,7 +468,7 @@ impl RoomClient {
             let (board, to_move, outcome) = f();
             let msg = Msg::Snapshot { board, to_move, outcome };
             if g.is_host {
-                for w in g.writers.values() {
+                for (w, _) in g.writers.values() {
                     let _ = w.send(encode(&msg));
                 }
             } else if let Some(w) = &g.client_writer {
@@ -516,6 +540,11 @@ impl RoomClient {
         !self.inner.lock().unwrap().link_down
     }
 
+    /// Client side: true while join attempts keep failing (dead/stale host).
+    pub fn join_failed(&self) -> bool {
+        self.inner.lock().unwrap().join_failed
+    }
+
     /// Stops everything.
     pub fn leave(&self) {
         let mut g = self.inner.lock().unwrap();
@@ -536,7 +565,15 @@ impl RoomClient {
     // ---- task spawning ----------------------------------------------------
 
     fn spawn_tcp_host(&self) {
-        spawn_tcp_host_task(self.inner.clone(), self.ev_tx.clone());
+        // Track the accept task so leave() can abort it (and, via the tasks
+        // list, the per-connection handler tasks): dropping the sockets is
+        // what makes peers notice the host left.
+        let inner = self.inner.clone();
+        let ev = self.ev_tx.clone();
+        let h = runtime().spawn(async move {
+            spawn_tcp_host_loop(inner, ev).await;
+        });
+        self.inner.lock().unwrap().tasks.push(h);
     }
 
     fn spawn_tcp_client(&self, addr: SocketAddr, port: u16) {
@@ -550,31 +587,32 @@ impl RoomClient {
     }
 }
 
-fn spawn_tcp_host_task(inner: Arc<Mutex<Inner>>, ev: mpsc::UnboundedSender<NetEvent>) {
-    runtime().spawn(async move {
-        // Prefer a fixed port so NAT clients can join by address; fall back
-        // to an ephemeral port when it is taken.
-        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", HOST_TCP_PORT)).await {
-            Ok(l) => l,
-            Err(e) => {
-                nlog(&format!("fixed tcp bind failed: {e}; ephemeral"));
-                match tokio::net::TcpListener::bind("0.0.0.0:0").await {
-                    Ok(l) => l,
-                    Err(_) => return,
-                }
+async fn spawn_tcp_host_loop(inner: Arc<Mutex<Inner>>, ev: mpsc::UnboundedSender<NetEvent>) {
+    // Prefer a fixed port so NAT clients can join by address; fall back
+    // to an ephemeral port when it is taken.
+    let listener = match tokio::net::TcpListener::bind(("0.0.0.0", HOST_TCP_PORT)).await {
+        Ok(l) => l,
+        Err(e) => {
+            nlog(&format!("fixed tcp bind failed: {e}; ephemeral"));
+            match tokio::net::TcpListener::bind("0.0.0.0:0").await {
+                Ok(l) => l,
+                Err(_) => return,
             }
-        };
-        inner.lock().unwrap().host_port = listener.local_addr().unwrap().port();
-        loop {
-            let accepted = listener.accept().await;
-            let Ok((socket, _addr)) = accepted else { return };
-            let link_inner = inner.clone();
-            let ev2 = ev.clone();
-            runtime().spawn(async move {
-                handle_host_conn(link_inner, ev2, socket).await;
-            });
         }
-    });
+    };
+    inner.lock().unwrap().host_port = listener.local_addr().unwrap().port();
+    loop {
+        let accepted = listener.accept().await;
+        let Ok((socket, _addr)) = accepted else { return };
+        let link_inner = inner.clone();
+        let ev2 = ev.clone();
+        // Tracked so leave() aborts handlers and their sockets drop (peers
+        // see a FIN/RST and raise the offline banner).
+        let h = runtime().spawn(async move {
+            handle_host_conn(link_inner, ev2, socket).await;
+        });
+        inner.lock().unwrap().tasks.push(h);
+    }
 }
 
 fn bind_discovery() -> (Option<Arc<TokioUdpSocket>>, u16) {
@@ -787,9 +825,10 @@ async fn housekeeping_loop(
                 let inner2 = inner.clone();
                 let ev2 = ev.clone();
                 let nm = name.clone();
-                runtime().spawn(async move {
+                let h = runtime().spawn(async move {
                     connect_client_loop(inner2, ev2, my, nm, target, target.port()).await;
                 });
+                inner.lock().unwrap().tasks.push(h);
             }
         }
         // Election: lowest live peer id takes over hosting. We are always
@@ -801,7 +840,12 @@ async fn housekeeping_loop(
                 g.host_peer_id = my;
                 g.broadcast_on = true;
             }
-            spawn_tcp_host_task(inner.clone(), ev.clone());
+            let i2 = inner.clone();
+            let e2 = ev.clone();
+            let h = runtime().spawn(async move {
+                spawn_tcp_host_loop(i2, e2).await;
+            });
+            inner.lock().unwrap().tasks.push(h);
             let _ = ev.send(NetEvent::new(EV_HOST_PROMOTED));
         }
     }
@@ -823,6 +867,14 @@ async fn handle_host_conn(
             }
             Ok(None) | Err(_) => return,
         }
+    };
+    // Connection generation: tags the writers-map entry so that a duplicate
+    // handler for the same peer (reconnect race) can tell whether it still
+    // owns the entry at teardown.
+    let my_gen = {
+        let mut g = inner.lock().unwrap();
+        g.conn_seq += 1;
+        g.conn_seq
     };
     let _ = writer
         .write_all(encode(&Msg::Welcome { peer_id }).as_bytes())
@@ -851,7 +903,7 @@ async fn handle_host_conn(
     });
     {
         let mut g = inner.lock().unwrap();
-        g.writers.insert(peer_id, tx.clone());
+        g.writers.insert(peer_id, (tx.clone(), my_gen));
         g.connected.insert(peer_id, name.clone());
     }
     let mut e = NetEvent::new(EV_PEER_JOINED);
@@ -866,7 +918,8 @@ async fn handle_host_conn(
         let g = inner.lock().unwrap();
         if let Some(f) = &g.snapshot_fn {
             let (board, to_move, outcome) = f();
-            if let Some(w) = g.writers.get(&peer_id) {
+            if let Some((w, _)) = g.writers.get(&peer_id) {
+                eprintln!("[net] host sending initial snapshot to {peer_id}");
                 let _ = w.send(encode(&Msg::Snapshot {
                     board,
                     to_move,
@@ -882,7 +935,7 @@ async fn handle_host_conn(
             Some(Msg::Move { m, hash }) => {
                 {
                     let g = inner.lock().unwrap();
-                    for (id, w) in &g.writers {
+                    for (id, (w, _)) in &g.writers {
                         if *id != peer_id {
                             let _ = w.send(encode(&Msg::Move { m, hash }));
                         }
@@ -895,6 +948,7 @@ async fn handle_host_conn(
                 let _ = ev.send(e);
             }
             Some(Msg::SnapshotRequest) => {
+                eprintln!("[net] host got snapshot request");
                 let g = inner.lock().unwrap();
                 if let Some(f) = &g.snapshot_fn {
                     let (board, to_move, outcome) = f();
@@ -903,7 +957,7 @@ async fn handle_host_conn(
                         to_move,
                         outcome,
                     });
-                    if let Some(w) = g.writers.get(&peer_id) {
+                    if let Some((w, _)) = g.writers.get(&peer_id) {
                         let _ = w.send(payload);
                     }
                 }
@@ -927,7 +981,7 @@ async fn handle_host_conn(
                 });
                 {
                     let g = inner.lock().unwrap();
-                    for (id, w) in &g.writers {
+                    for (id, (w, _)) in &g.writers {
                         if *id != peer_id {
                             let _ = w.send(payload.clone());
                         }
@@ -937,14 +991,29 @@ async fn handle_host_conn(
             _ => {}
         }
     }
-    {
+    // Only tear down the peer entry if it is still OUR writer: a duplicate
+    // handler for the same peer (reconnect race) may own the entry now, and
+    // removing it would half-close the live connection and raise a false
+    // "peer left"/offline.
+    let owned = {
         let mut g = inner.lock().unwrap();
-        g.writers.remove(&peer_id);
-        g.connected.remove(&peer_id);
+        let owned = g
+            .writers
+            .get(&peer_id)
+            .map(|(_, gen)| *gen == my_gen)
+            .unwrap_or(false);
+        if owned {
+            g.writers.remove(&peer_id);
+            g.connected.remove(&peer_id);
+        }
+        owned
+    };
+    eprintln!("[net] host conn ended peer={peer_id} owned={owned} gen={my_gen}");
+    if owned {
+        let mut e = NetEvent::new(EV_PEER_LEFT);
+        e.peer_id = peer_id;
+        let _ = ev.send(e);
     }
-    let mut e = NetEvent::new(EV_PEER_LEFT);
-    e.peer_id = peer_id;
-    let _ = ev.send(e);
 }
 
 async fn connect_client_loop(
@@ -958,7 +1027,13 @@ async fn connect_client_loop(
     let target = SocketAddr::new(addr.ip(), port);
     let stream = TcpStream::connect(target).await;
     let Ok(stream) = stream else { return false };
-    inner.lock().unwrap().was_connected = true;
+    let my_gen = {
+        let mut g = inner.lock().unwrap();
+        g.was_connected = true;
+        g.conn_seq += 1;
+        g.conns += 1;
+        g.conn_seq
+    };
     let (reader, mut writer) = stream.into_split();
     let _ = writer
         .write_all(encode(&Msg::Hello { peer_id: peer, name }).as_bytes())
@@ -973,13 +1048,18 @@ async fn connect_client_loop(
         }
     });
     let host_tx = tx.clone();
-    inner.lock().unwrap().client_writer = Some(tx);
+    {
+        let mut g = inner.lock().unwrap();
+        g.client_writer = Some(tx);
+        g.client_gen = my_gen;
+    }
 
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
             Some(Msg::Welcome { .. }) => {
                 inner.lock().unwrap().link_down = false;
+                eprintln!("[net] client got Welcome, requesting snapshot");
                 let _ = host_tx.send(encode(&Msg::SnapshotRequest));
             }
             Some(Msg::Start { .. }) => {
@@ -999,6 +1079,7 @@ async fn connect_client_loop(
                 to_move,
                 outcome,
             }) => {
+                eprintln!("[net] client got snapshot");
                 let mut e = NetEvent::new(EV_SNAPSHOT);
                 e.board = board.clone();
                 e.to_move = to_move;
@@ -1008,8 +1089,24 @@ async fn connect_client_loop(
             _ => {}
         }
     }
-    inner.lock().unwrap().client_writer = None;
-    inner.lock().unwrap().link_down = true;
+    let conns_now = {
+        let mut g = inner.lock().unwrap();
+        // Only the connection that currently owns the client writer clears it;
+        // the link flag drops only when the last live connection dies.
+        if g.client_gen == my_gen {
+            g.client_writer = None;
+        }
+        if g.conns > 0 {
+            g.conns -= 1;
+        }
+        if g.conns == 0 {
+            g.link_down = true;
+        }
+        g.conns
+    };
+    eprintln!(
+        "[net] client read loop ended peer={peer} conns={conns_now} gen={my_gen}"
+    );
     true
 }
 
@@ -1124,6 +1221,188 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn client_exit_and_rejoin_resumes_play() {
+        // A client that exits entirely (app closed) must be able to come
+        // back: on rejoin it resyncs and both sides can keep playing.
+        let host = RoomClient::new(160, "H8".to_string(), "state-test".to_string());
+        let peer = RoomClient::new(170, "P8".to_string(), "state-test".to_string());
+        host.enter();
+        host.create_room();
+        host.set_snapshot_provider(|| (vec![0u8; 225], 1, None));
+        peer.enter();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        eprintln!("[t] discovered");
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] connected");
+
+        // Host plays; peer receives the move.
+        host.send_move(5, 111);
+        wait_for(|| {
+            peer.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+        })
+        .await;
+        eprintln!("[t] first move received");
+
+        // Client exits; host drops it.
+        peer.leave();
+        wait_for(|| (host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] host saw peer leave");
+
+        // Client returns and rejoins: resync snapshot, then play resumes
+        // in both directions.
+        peer.enter();
+        let hosts2 = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        eprintln!("[t] rediscovered");
+        peer.join(hosts2.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] rejoined");
+        assert!(peer.link_up(), "rejoined client link must be up");
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        let all = peer.drain_events();
+        eprintln!(
+            "[t] post-rejoin event kinds: {:?}",
+            all.iter().map(|e| e.kind).collect::<Vec<_>>()
+        );
+        let ev = all
+            .into_iter()
+            .find(|e| e.kind == EV_SNAPSHOT)
+            .expect("rejoin must resync a snapshot");
+        assert!(!ev.board.is_empty(), "rejoin must resync a snapshot");
+
+        host.send_move(6, 222);
+        wait_for(|| {
+            peer.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+        })
+        .await;
+        peer.send_move(7, 333);
+        wait_for(|| {
+            host.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+        })
+        .await;
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn host_rejoin_resumes_play() {
+        // Host drops entirely and comes back: clients reconnect on their own
+        // and play resumes in both directions.
+        let host = RoomClient::new(180, "H9".to_string(), "hostback-test".to_string());
+        let peer = RoomClient::new(190, "P9".to_string(), "hostback-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+
+        host.leave();
+        wait_for(|| (!peer.link_up()).then_some(())).await;
+
+        host.enter();
+        host.create_room();
+        wait_for(|| peer.link_up().then_some(())).await;
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+
+        host.send_move(8, 444);
+        wait_for(|| {
+            peer.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+        })
+        .await;
+        peer.send_move(9, 555);
+        wait_for(|| {
+            host.drain_events()
+                .into_iter()
+                .find(|e| e.kind == EV_REMOTE_MOVE)
+        })
+        .await;
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn duplicate_client_connections_keep_link_up() {
+        // Reconnect race: the join loop and the health tick can both spawn a
+        // client connection. When the stale one dies it must NOT flip the link
+        // flag while a live connection remains (otherwise the UI shows the
+        // reconnecting banner even though the game link is fine).
+        let host = RoomClient::new(140, "H7".to_string(), "dup-test".to_string());
+        let peer = RoomClient::new(150, "P7".to_string(), "dup-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        eprintln!("[t] discovered");
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] connected");
+
+        // Second, duplicate connection while the first is still alive.
+        let info = hosts.clone();
+        let inner2 = peer.inner.clone();
+        let ev2 = peer.ev_tx.clone();
+        let ip: std::net::IpAddr = info.addr.parse().unwrap();
+        let addr = SocketAddr::new(ip, info.tcp_port);
+        runtime().spawn(async move {
+            connect_client_loop(inner2, ev2, 150, "P7".to_string(), addr,
+                info.tcp_port)
+            .await;
+        });
+        // The stale connection's writer task dies once its sender is
+        // replaced, half-closing it; let the whole race settle.
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        assert!(peer.link_up(), "live duplicate connection must keep link up");
+        assert_eq!(host.connected_peers().len(), 1, "host sees exactly one link");
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn client_stays_online_after_game_start() {
+        // Repro of the reported bug: with two clients, once the host starts
+        // the game the client must keep reporting its link up (no reconnect
+        // banner in the UI).
+        let host = RoomClient::new(120, "H6".to_string(), "keepalive-test".to_string());
+        let peer = RoomClient::new(130, "P6".to_string(), "keepalive-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        host.set_snapshot_provider(|| (vec![0u8; 225], 1, None));
+        peer.set_snapshot_provider(|| (vec![0u8; 225], 2, None));
+
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        host.start_game();
+        wait_for(|| {
+            peer.drain_events()
+                .into_iter()
+                .any(|e| e.kind == EV_GAME_START)
+                .then_some(())
+        })
+        .await;
+        // Span a couple of UI poll cycles; the link must still be up.
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        assert!(peer.link_up(), "client link must stay up after game start");
+        assert_eq!(host.connected_peers().len(), 1, "host must keep the peer");
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
     async fn client_link_down_and_auto_reconnect() {
         let host = RoomClient::new(80, "H4".to_string(), "linkdown-test".to_string());
         let peer = RoomClient::new(90, "P4".to_string(), "linkdown-test".to_string());
@@ -1132,18 +1411,22 @@ mod tests {
         host.create_room();
 
         let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        eprintln!("[t] discovered");
         peer.join(hosts.peer_id);
         wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        eprintln!("[t] connected");
         assert!(peer.link_up(), "link must be up while connected");
 
         // Sudden host drop: the client must notice (link_down) ...
         host.leave();
         wait_for(|| (!peer.link_up()).then_some(())).await;
+        eprintln!("[t] link down observed");
 
         // ... and reconnect automatically once the host comes back.
         host.enter();
         host.create_room();
         wait_for(|| peer.link_up().then_some(())).await;
+        eprintln!("[t] reconnected");
 
         host.leave();
         peer.leave();

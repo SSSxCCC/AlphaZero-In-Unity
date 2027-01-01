@@ -2,6 +2,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:boardgame/bridge/api.dart';
 import 'package:boardgame/bridge/frb_generated.dart';
 import 'package:boardgame/room_page.dart';
 
@@ -86,6 +87,16 @@ void main() {
     }
     expect(find.textContaining('联机'), findsWidgets,
         reason: 'both instances enter the game page');
+
+    // Reported bug: right after the game starts, neither side may show the
+    // reconnecting banner. Span several poll cycles.
+    for (var i = 0; i < 24; i++) {
+      await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.textContaining('对方离线'), isEmpty,
+        reason: 'no reconnect banner right after the game starts');
   });
 
   testWidgets('room UI: empty discovery list shows a visible empty state',
@@ -169,37 +180,60 @@ void main() {
 
   testWidgets('room UI: host leaving shows reconnecting banner on client',
       (WidgetTester tester) async {
-    await pumpRooms(tester, 2, ['host', 'c1']);
+    // The host lives at Rust level so the test can drop it directly (no
+    // widget-tree surgery: pumping a smaller tree proved unreliable against
+    // Flutter's element reuse).
+    // The test body runs in the fake-async zone: FFI futures only complete
+    // while yielding to the real clock, so every direct call goes through
+    // runAsync.
+    final host = await tester.runAsync(
+        () => NetGame.newInstance(
+            myPeerId: 991, myName: 'H-drop'.toString(), game: 'e2e-shared'));
+    // ignore: avoid_print
+    print('DBG step: host up');
+    await tester.runAsync(host.enter);
+    await tester.runAsync(host.createRoom);
+    // ignore: avoid_print
+    print('DBG step: host created');
 
-    await tester.tap(find.text('创建房间（主机）').first);
-    await tester.pump();
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoomPage(game: 'e2e-shared'),
+        ),
+      ),
+    );
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 300));
+      final btn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, '创建房间（主机）').first);
+      if (btn.onPressed != null) break;
+    }
+    // ignore: avoid_print
+    print('DBG step: client ready');
     await waitFor(tester, () => find.text('加入').evaluate().isNotEmpty);
     await tester.ensureVisible(find.text('加入').first);
     await tester.pump();
     await tester.tap(find.text('加入').first);
+    // ignore: avoid_print
+    print('DBG step: join tapped');
     await tester.pump();
-    await waitFor(tester, () => find.textContaining('已加入：1 人').evaluate().isNotEmpty);
-    await tester.ensureVisible(find.text('开始游戏').first);
-    await tester.pump();
-    await tester.tap(find.text('开始游戏').first);
-    await tester.pump();
-    await waitFor(tester, () => find.textContaining('联机').evaluate().length >= 2);
+    // Start may precede the client's TCP handshake completing; the host
+    // re-sends Start to late joiners, so the client enters either way.
+    await tester.runAsync(host.startGame);
+    // ignore: avoid_print
+    print('DBG step: game started');
+    await waitFor(tester, () => find.textContaining('联机').evaluate().isNotEmpty);
+    // ignore: avoid_print
+    print('DBG step: client in game');
 
-    // Drop the host entirely: the client must show the reconnect banner.
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              Expanded(
-                key: ValueKey<String>('c1'),
-                child: RoomPage(game: 'e2e-shared'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    // Drop the host: the client must show the reconnect banner.
+    await tester.runAsync(host.leave);
+    // ignore: avoid_print
+    print('DBG step: host left');
     await waitFor(tester, () => find.textContaining('对方离线').evaluate().isNotEmpty);
     expect(find.textContaining('对方离线'), findsWidgets,
         reason: 'client shows reconnecting banner after host drop');

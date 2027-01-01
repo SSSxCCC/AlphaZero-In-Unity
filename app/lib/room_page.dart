@@ -39,6 +39,8 @@ class _RoomPageState extends State<RoomPage> {
   bool _ready = false;
   bool _started = false;
   bool _entered = false;
+  /// Client side: join attempts keep failing (dead/stale host).
+  bool _joinFailed = false;
   NetBoardSession? _net;
 
   @override
@@ -96,6 +98,7 @@ class _RoomPageState extends State<RoomPage> {
       final hosts = await room.discoveredHosts();
       final connected = await room.connectedPeers();
       final isHost = await room.isHost();
+      final joinFailed = await room.joinFailed();
       final dbg = await room.debug();
       final tail = await room.logTail();
       if (!mounted) return;
@@ -104,6 +107,7 @@ class _RoomPageState extends State<RoomPage> {
         _connected = connected;
         _isHost = isHost;
         _started = started;
+        _joinFailed = joinFailed;
         _dbg = tail.isEmpty ? dbg : '$dbg  tail: $tail';
       });
       if (started && !_entered) {
@@ -139,6 +143,8 @@ class _RoomPageState extends State<RoomPage> {
 
   @override
   void dispose() {
+    // ignore: avoid_print
+    print('DBG room dispose leave=${_room != null}');
     _poll?.cancel();
     _probeCtl.dispose();
     _room?.leave();
@@ -182,6 +188,11 @@ class _RoomPageState extends State<RoomPage> {
                         style: TextStyle(color: Colors.green, fontSize: 12)),
                   if (_err.isNotEmpty)
                     Text(_err, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  if (_joinFailed)
+                    const Text(
+                      '主机未响应（可能已离开或房间已关闭），自动重试中…',
+                      style: TextStyle(color: Colors.orange, fontSize: 12),
+                    ),
                   if (_dbg.isNotEmpty)
                     Text(_dbg, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],

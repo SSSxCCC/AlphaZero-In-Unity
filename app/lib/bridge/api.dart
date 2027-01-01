@@ -72,6 +72,9 @@ abstract class NetGame implements RustOpaqueInterface {
   /// Direct TCP join by address (fixed host port); no discovery needed.
   Future<void> joinByAddress({required String ip});
 
+  /// True while client join attempts keep failing (dead/stale host).
+  Future<bool> joinFailed();
+
   /// Stops networking and marks the session closed.
   Future<void> leave();
 

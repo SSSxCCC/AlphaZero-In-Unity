@@ -85,6 +85,9 @@ class _GomokuPageState extends State<GomokuPage> {
   /// banner while the link is down (both sides keep retrying in Rust).
   Future<void> _pollOnline(NetBoardSession session) async {
     final online = await session.game.opponentOnline();
+    final seat = await session.game.seat();
+    // ignore: avoid_print
+    print('DBG pollOnline seat=$seat online=$online');
     if (!mounted) return;
     if (online != _online) setState(() => _online = online);
   }
