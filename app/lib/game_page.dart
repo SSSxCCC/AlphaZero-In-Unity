@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'bridge/ai.dart';
 import 'bridge/api.dart';
+import 'net_session.dart';
 import 'session.dart';
 
 /// Playable board page. [createSession] injects the session source
@@ -28,6 +29,7 @@ class _GomokuPageState extends State<GomokuPage> {
   BoardSession? _session;
   Snapshot? _snap;
   bool _busy = false;
+  bool _myTurn = true;
   Difficulty _difficulty = Difficulty.normal;
   final GlobalKey _boxKey = GlobalKey();
 
@@ -48,7 +50,10 @@ class _GomokuPageState extends State<GomokuPage> {
 
   void _onExternal() {
     final v = widget.externalUpdates?.value;
-    if (v != null && mounted) setState(() => _snap = v);
+    if (v != null && mounted) {
+      setState(() => _snap = v);
+      _updateTurn();
+    }
   }
 
   Future<void> _init() async {
@@ -59,6 +64,18 @@ class _GomokuPageState extends State<GomokuPage> {
       _session = session;
       _snap = snap;
     });
+    await _updateTurn();
+  }
+
+  /// In LAN mode the seat decides whose turn it is; the label must not claim
+  /// "your turn" while the peer is thinking.
+  Future<void> _updateTurn() async {
+    final session = _session;
+    final snap = _snap;
+    if (session is! NetBoardSession || snap == null) return;
+    final seat = await session.game.seat();
+    if (!mounted) return;
+    setState(() => _myTurn = snap.toMove == seat);
   }
 
   bool get _finished => _snap?.outcome != null;
@@ -85,6 +102,7 @@ class _GomokuPageState extends State<GomokuPage> {
       _snap = snap;
       _busy = false;
     });
+    _updateTurn();
   }
 
   Future<void> _restart() async {
@@ -97,11 +115,15 @@ class _GomokuPageState extends State<GomokuPage> {
       _snap = snap;
       _busy = false;
     });
+    _updateTurn();
   }
 
   String get _status {
     final outcome = _snap?.outcome;
-    if (outcome == null) return _busy ? 'AI 思考中…' : '你的回合';
+    if (outcome == null) {
+      if (_busy) return 'AI 思考中…';
+      return _myTurn ? '你的回合' : '对方回合';
+    }
     if (outcome == 'draw') return '平局';
     if (outcome == 'win:1') return '你赢了！';
     return 'AI 赢了';

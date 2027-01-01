@@ -17,6 +17,36 @@ use super::protocol::{Announce, Msg, decode, decode_announce, encode, encode_ann
 pub const DISCOVERY_PORT: u16 = 45678;
 pub const DISCOVERY_GROUP: &str = "239.255.0.1";
 
+/// Log to stderr and, on platforms that expose a home directory (Android),
+/// append the same line to `bg_net.log` so headless devices keep diagnostics.
+fn nlog(msg: &str) -> bool {
+    eprintln!("[net] {msg}");
+    // Android app-private external dir first: readable through adb without root.
+    let mut bases: Vec<String> = vec!["/sdcard/Android/data/com.sssxccc.boardgame/files".into()];
+    for dir in ["HOME", "TMPDIR"] {
+        if let Ok(base) = std::env::var(dir) {
+            bases.push(base);
+        }
+    }
+    let mut ok = false;
+    for base in bases {
+        use std::io::Write;
+        let path = format!("{base}/bg_net.log");
+        if let Some(parent) = std::path::Path::new(&path).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(f, "{msg}");
+            ok = true;
+        }
+    }
+    ok
+}
+
 /// Event kinds delivered through [`RoomClient::drain_events`].
 pub const EV_DISCOVERED: i32 = 1;
 pub const EV_PEER_JOINED: i32 = 2;
@@ -93,6 +123,11 @@ struct Inner {
     broadcast_on: bool,
     snapshot_fn: Option<SnapshotFn>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// On-device diagnostics: discovery socket port and send/recv counters.
+    discovery_bound: u16,
+    send_ok: u64,
+    send_err: u64,
+    recv_total: u64,
 }
 
 impl Inner {
@@ -122,6 +157,12 @@ pub struct RoomClient {
 
 impl RoomClient {
     pub fn new(my_peer_id: u32, my_name: String, game: String) -> Self {
+        static HOOK: OnceLock<()> = OnceLock::new();
+        HOOK.get_or_init(|| {
+            std::panic::set_hook(Box::new(|info| {
+                nlog(&format!("panic: {info}"));
+            }));
+        });
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         Self {
             my_peer_id,
@@ -163,6 +204,7 @@ impl RoomClient {
 
     /// Starts discovery and housekeeping tasks.
     pub fn enter(&self) {
+        nlog("enter called");
         let inner1 = self.inner.clone();
         let ev1 = self.ev_tx.clone();
         let my = self.my_peer_id;
@@ -190,6 +232,72 @@ impl RoomClient {
             g.broadcast_on = true;
         }
         self.spawn_tcp_host();
+    }
+
+    /// Unicast announcement probe for networks that drop multicast or
+    /// broadcast (e.g. the Android emulator's slirp NAT): send our announce
+    /// straight to the given address for a dozen seconds. The receiver's
+    /// discovery loop treats it like any announce and replies unicast, so
+    /// both sides end up discovering each other.
+    pub fn probe(&self, ip: String) {
+        let inner = self.inner.clone();
+        let my = self.my_peer_id;
+        let name = self.my_name.clone();
+        let game = self.game.clone();
+        runtime().spawn(async move {
+            let target: std::net::SocketAddr = match format!("{ip}:{DISCOVERY_PORT}").parse() {
+                Ok(t) => t,
+                Err(_) => return,
+            };
+            for _ in 0..12 {
+                let (ann, udp) = {
+                    let g = inner.lock().unwrap();
+                    (g.my_announce(my, &name, &game), g.udp.clone())
+                };
+                if let Some(udp) = udp {
+                    let _ = udp.send_to(encode_announce(&ann).as_bytes(), target).await;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+    }
+
+    /// Last lines of the on-device net log, for debugging where file reads
+    /// from adb are not possible.
+    pub fn log_tail(&self) -> String {
+        let mut bases: Vec<String> = vec!["/sdcard/Android/data/com.sssxccc.boardgame/files".into()];
+        for dir in ["HOME", "TMPDIR"] {
+            if let Ok(base) = std::env::var(dir) {
+                bases.push(base);
+            }
+        }
+        for base in bases {
+            let path = format!("{base}/bg_net.log");
+            if let Ok(s) = std::fs::read_to_string(&path) {
+                let mut lines: Vec<&str> = s
+                    .lines()
+                    .rev()
+                    .filter(|l| !l.starts_with("debug "))
+                    .take(8)
+                    .collect();
+                lines.reverse();
+                return lines.join(" | ");
+            }
+        }
+        String::new()
+    }
+
+    /// Human-readable discovery diagnostics for on-device debugging.
+    pub fn debug(&self) -> String {
+        let g = self.inner.lock().unwrap();
+        let w = nlog(&format!(
+            "debug bound={} send_ok={} send_err={} recv={}",
+            g.discovery_bound, g.send_ok, g.send_err, g.recv_total
+        ));
+        format!(
+            "bound={} send_ok={} send_err={} recv={} write={w}",
+            g.discovery_bound, g.send_ok, g.send_err, g.recv_total
+        )
     }
 
     /// Connects to the discovered host with the given peer id, retrying until
@@ -383,28 +491,38 @@ fn spawn_tcp_host_task(inner: Arc<Mutex<Inner>>, ev: mpsc::UnboundedSender<NetEv
     });
 }
 
-fn bind_discovery() -> (Arc<TokioUdpSocket>, u16) {
-    use socket2::{Domain, Protocol, Socket, Type};
-    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
-        .expect("udp socket");
-    // Windows only delivers multicast to sockets sharing the destination port
-    // when they opted into address reuse; do the same Dart clients do.
-    sock.set_reuse_address(true).ok();
+fn bind_discovery() -> (Option<Arc<TokioUdpSocket>>, u16) {
+    // Some platforms (observed on HyperOS: socket() -> EPERM) refuse UDP
+    // sockets created with exotic parameters; go through std first and fall
+    // back to an ephemeral port before giving up.
     let fixed: std::net::SocketAddr = "0.0.0.0:45678".parse().unwrap();
-    let port = if sock.bind(&fixed.into()).is_ok() {
-        DISCOVERY_PORT
-    } else {
-        let zero: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
-        sock.bind(&zero.into()).expect("ephemeral bind");
-        sock.local_addr().unwrap().as_socket().unwrap().port()
+    let zero: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
+    let std_sock = match std::net::UdpSocket::bind(&fixed) {
+        Ok(s) => s,
+        Err(e1) => match std::net::UdpSocket::bind(&zero) {
+            Ok(s) => {
+                nlog(&format!("fixed bind failed: {e1}; using ephemeral"));
+                s
+            }
+            Err(e2) => {
+                nlog(&format!("udp bind failed: {e1} / {e2}"));
+                return (None, 0);
+            }
+        },
     };
+    let port = std_sock.local_addr().map(|a| a.port()).unwrap_or(0);
+    let mut sock = socket2::Socket::from(std_sock);
+    sock.set_reuse_address(true).ok();
     sock.set_multicast_loop_v4(true).ok();
     sock.join_multicast_v4(&DISCOVERY_GROUP.parse().unwrap(), &std::net::Ipv4Addr::UNSPECIFIED)
         .ok();
+    // Some virtualised networks (e.g. the Android emulator's slirp NAT) do
+    // not deliver multicast; limited broadcast is a cheap fallback.
+    sock.set_broadcast(true).ok();
     sock.set_nonblocking(true).ok();
-    let std_sock: std::net::UdpSocket = std::net::UdpSocket::from(sock);
-    let async_sock = TokioUdpSocket::from_std(std_sock).expect("udp from std");
-    (Arc::new(async_sock), port)
+    let std_back: std::net::UdpSocket = std::net::UdpSocket::from(sock);
+    let async_sock = TokioUdpSocket::from_std(std_back).expect("udp from std");
+    (Some(Arc::new(async_sock)), port)
 }
 
 async fn discovery_loop(
@@ -414,12 +532,16 @@ async fn discovery_loop(
     name: String,
     game: String,
 ) {
+    nlog("discovery loop start");
     let (udp, port) = bind_discovery();
+    nlog(&format!("discovery bound port={port}"));
     {
         let mut g = inner.lock().unwrap();
-        g.udp = Some(udp.clone());
+        g.udp = udp.clone();
         g.listen_port = port;
+        g.discovery_bound = port;
     }
+    let Some(udp) = udp else { return };
     let group: SocketAddr = format!("{DISCOVERY_GROUP}:{DISCOVERY_PORT}")
         .parse()
         .unwrap();
@@ -435,12 +557,36 @@ async fn discovery_loop(
                     let g = inner.lock().unwrap();
                     g.my_announce(my, &name, &game)
                 };
-                let _ = udp.send_to(encode_announce(&ann).as_bytes(), group).await;
+                let data = encode_announce(&ann);
+                let r = udp.send_to(data.as_bytes(), group).await;
+                {
+                    let mut g = inner.lock().unwrap();
+                    if r.is_ok() {
+                        g.send_ok += 1;
+                    } else {
+                        g.send_err += 1;
+                    }
+                }
+                nlog(&format!(
+                    "send announce port={port} to {group} ok={}",
+                    r.is_ok()
+                ));
+                // Mirror to limited broadcast for networks that drop multicast.
+                let bcast: SocketAddr = "255.255.255.255:45678".parse().unwrap();
+                let _ = udp.send_to(data.as_bytes(), bcast).await;
             }
             recv = udp.recv_from(&mut buf) => {
                 let Ok((len, from)) = recv else { return };
                 let announce = decode_announce(&buf[..len]);
                 let Some(a) = announce else { continue };
+                {
+                    let mut g = inner.lock().unwrap();
+                    g.recv_total += 1;
+                }
+                nlog(&format!(
+                    "recv announce peer={} game={} port={} from={}",
+                    a.peer_id, a.game, a.port, from
+                ));
                 if a.peer_id == my || a.game != game {
                     continue;
                 }
@@ -457,15 +603,18 @@ async fn discovery_loop(
                         false
                     }
                 };
-                // Reply unicast so senders listening on ephemeral ports hear us too.
-                if a.port != port {
+                // Unicast reply to the exact source address so senders that
+                // cannot receive our multicast (NAT'd emulator networks, or
+                // ephemeral-port senders) still discover us. On a plain LAN
+                // this is a harmless duplicate of the multicast announce.
+                {
                     let reply = {
                         let g = inner.lock().unwrap();
                         if !g.broadcast_on {
                             None
                         } else {
                             let ann = g.my_announce(my, &name, &game);
-                            Some((encode_announce(&ann), SocketAddr::from((from.ip(), a.port))))
+                            Some((encode_announce(&ann), from))
                         }
                     };
                     if let Some((data, reply_to)) = reply {

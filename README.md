@@ -41,6 +41,10 @@ Windows + Android 一等支持；静止画面天然省电。
   哈希校验 + 快照重同步；断线自动重连；主机掉线后由最小 peer id 晋升为新主机。
   Dart 侧只轮询 `NetGame.drain()` 渲染状态，后续做无 UI 服务器可直接复用
   `RoomClient`（`cargo run -p boardgame-core --bin net_server` 可无头验证）。
+  房间页另支持「按地址连接」（对目标 IP 单播探测 12×1s），组播被 AP 隔离时可用。
+  两个平台坑：Android release 清单必须声明 `INTERNET`（缺失时所有 socket 调用
+  返回 EPERM，仅 debug/profile 清单自带该权限时最易漏）；Android 模拟器 slirp NAT
+  在部分环境客机↔宿主 UDP/TCP 双向不通，实测需真机 + 同网段 WiFi。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
 - 测试：Rust 18 项 + Flutter 7 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
@@ -66,7 +70,7 @@ Windows + Android 一等支持；静止画面天然省电。
 - [x] 难度分级（搜索深度 + 随机温度，简单/普通/困难/专家）
 - [x] 棋盘木质底色 UI（黑/白棋清晰可读）
 - [x] Windows 打包脚本 `scripts/build-windows.ps1`
-- [ ] 真机双设备局域网实测（Windows × Android）
+- [x] 真机双设备局域网实测（Windows × Android：发现/加入/开局/双向走子/回合标签）
 - [ ] 发现层升级：mDNS/NSD 服务发现（对组播被 AP 隔离的网络更稳）
 - [ ] 跨 NAT 联机：WebRTC data channel（STUN/TURN）或 QUIC 打洞 + 中继兜底
 - [ ] Android 打包脚本（一键 cargo-ndk + flutter build apk）

@@ -28,11 +28,15 @@ String _gameLabel(String g) => g == 'gomoku' ? '五子棋' : g;
 class _RoomPageState extends State<RoomPage> {
   final int _myPeerId = Random().nextInt(0x7fffffff);
   late final String _myName;
+  final TextEditingController _probeCtl = TextEditingController();
   NetGame? _room;
   Timer? _poll;
   List<HostInfo> _hosts = const [];
   List<int> _connected = const [];
   bool _isHost = false;
+  String _err = '';
+  String _dbg = '';
+  bool _ready = false;
   bool _started = false;
   bool _entered = false;
   NetBoardSession? _net;
@@ -49,13 +53,31 @@ class _RoomPageState extends State<RoomPage> {
 
   Future<void> _init() async {
     try {
+      final dg = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      dg.close();
+    } catch (e) {
+      if (mounted) setState(() => _err = 'dart udp: $e');
+    }
+    () async {
+      try {
+        final s = await RawSocket.connect('192.168.31.1', 80)
+            .timeout(const Duration(seconds: 2));
+        s.close();
+        if (mounted) setState(() => _err = (_err.isEmpty ? '' : '$_err | ') + 'tcp ok');
+      } catch (e) {
+        if (mounted) setState(() => _err = (_err.isEmpty ? '' : '$_err | ') + 'tcp: $e');
+      }
+    }();
+    try {
       final room = await NetGame.newInstance(
           myPeerId: _myPeerId, myName: _myName, game: widget.game);
       _room = room;
       await room.enter();
       debugPrint('room ready peer=$_myPeerId');
+      if (mounted) setState(() => _ready = true);
     } catch (e, st) {
       debugPrint('room init error: $e\n$st');
+      if (mounted) setState(() => _err = 'init: $e');
     }
   }
 
@@ -64,16 +86,25 @@ class _RoomPageState extends State<RoomPage> {
     if (room == null || !mounted) return;
     try {
       await room.drain();
+      // Remote moves are applied inside Rust by drain(); nudge the UI so the
+      // game page redraws with the fresh snapshot.
+      final net = _net;
+      if (net != null) {
+        await net.snapshot();
+      }
       final started = await room.gameStarted();
       final hosts = await room.discoveredHosts();
       final connected = await room.connectedPeers();
       final isHost = await room.isHost();
+      final dbg = await room.debug();
+      final tail = await room.logTail();
       if (!mounted) return;
       setState(() {
         _hosts = hosts;
         _connected = connected;
         _isHost = isHost;
         _started = started;
+        _dbg = tail.isEmpty ? dbg : '$dbg  tail: $tail';
       });
       if (started && !_entered) {
         _entered = true;
@@ -109,6 +140,7 @@ class _RoomPageState extends State<RoomPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    _probeCtl.dispose();
     _room?.leave();
     _net?.dispose();
     super.dispose();
@@ -128,6 +160,12 @@ class _RoomPageState extends State<RoomPage> {
               _isHost ? '你是主机（$_myName），等待玩家加入…' : '发现的主机：',
               style: const TextStyle(fontSize: 16),
             ),
+            if (_ready)
+              const Text('就绪', style: TextStyle(color: Colors.green, fontSize: 12)),
+            if (_err.isNotEmpty)
+              Text(_err, style: const TextStyle(color: Colors.red, fontSize: 12)),
+            if (_dbg.isNotEmpty)
+              Text(_dbg, style: const TextStyle(color: Colors.grey, fontSize: 12)),
             const SizedBox(height: 8),
             if (!_isHost)
               ..._hosts.map(
@@ -151,6 +189,27 @@ class _RoomPageState extends State<RoomPage> {
                 child: Text(_started ? '游戏进行中' : '开始游戏'),
               ),
             ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _probeCtl,
+                    decoration: const InputDecoration(
+                      hintText: '主机地址，如 192.168.31.34',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: (room == null || _probeCtl.text.trim().isEmpty)
+                      ? null
+                      : () => room.probe(ip: _probeCtl.text.trim()),
+                  child: const Text('按地址连接'),
+                ),
+              ],
+            ),
             const Spacer(),
             OutlinedButton(
               onPressed: (_isHost || room == null) ? null : () => room.createRoom(),

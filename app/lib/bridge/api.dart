@@ -49,6 +49,9 @@ abstract class NetGame implements RustOpaqueInterface {
   /// Host only: listen for peers and announce the room.
   Future<void> createRoom();
 
+  /// Discovery diagnostics string for on-device debugging.
+  Future<String> debug();
+
   Future<List<HostInfo>> discoveredHosts();
 
   /// Applies room events to the rules core (remote moves, snapshots) and
@@ -69,6 +72,9 @@ abstract class NetGame implements RustOpaqueInterface {
   /// Stops networking and marks the session closed.
   Future<void> leave();
 
+  /// Tail of the on-device net log for debugging.
+  Future<String> logTail();
+
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
   static Future<NetGame> newInstance({
     required int myPeerId,
@@ -83,6 +89,11 @@ abstract class NetGame implements RustOpaqueInterface {
   /// Applies our local move and ships it on the wire. `None` when it is not
   /// our turn or the move is illegal.
   Future<Snapshot?> playLocal({required int m});
+
+  /// Unicast discovery probe for networks that drop multicast or broadcast
+  /// (e.g. the Android emulator's slirp NAT): send our announce straight
+  /// to the given address so both sides can hear each other.
+  Future<void> probe({required String ip});
 
   Future<Snapshot> reset();
 

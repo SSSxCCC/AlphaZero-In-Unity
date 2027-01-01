@@ -137,6 +137,23 @@ impl NetGame {
         self.core.join(peer_id);
     }
 
+    /// Unicast discovery probe for networks that drop multicast or broadcast
+    /// (e.g. the Android emulator's slirp NAT): send our announce straight
+    /// to the given address so both sides can hear each other.
+    pub fn probe(&self, ip: String) {
+        self.core.probe(ip);
+    }
+
+    /// Discovery diagnostics string for on-device debugging.
+    pub fn debug(&self) -> String {
+        self.core.debug()
+    }
+
+    /// Tail of the on-device net log for debugging.
+    pub fn log_tail(&self) -> String {
+        self.core.log_tail()
+    }
+
     /// Host only: start the game for everyone.
     pub fn start_game(&self) {
         self.core.start_game();

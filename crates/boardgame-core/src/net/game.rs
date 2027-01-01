@@ -54,6 +54,20 @@ impl NetGameCore {
         self.room.join(peer_id);
     }
 
+    pub fn probe(&self, ip: String) {
+        self.room.probe(ip);
+    }
+
+    /// Discovery diagnostics string for on-device debugging.
+    pub fn debug(&self) -> String {
+        self.room.debug()
+    }
+
+    /// Tail of the on-device net log for debugging.
+    pub fn log_tail(&self) -> String {
+        self.room.log_tail()
+    }
+
     pub fn start_game(&self) {
         self.room.start_game();
     }

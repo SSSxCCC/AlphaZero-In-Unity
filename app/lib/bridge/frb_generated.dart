@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -17301035;
+  int get rustContentHash => -42162275;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -107,6 +107,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiNetGameCreateRoom({required NetGame that});
 
+  Future<String> crateApiNetGameDebug({required NetGame that});
+
   Future<List<HostInfo>> crateApiNetGameDiscoveredHosts({
     required NetGame that,
   });
@@ -126,6 +128,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiNetGameLeave({required NetGame that});
 
+  Future<String> crateApiNetGameLogTail({required NetGame that});
+
   Future<NetGame> crateApiNetGameNew({
     required int myPeerId,
     required String myName,
@@ -135,6 +139,11 @@ abstract class RustLibApi extends BaseApi {
   Future<Snapshot?> crateApiNetGamePlayLocal({
     required NetGame that,
     required int m,
+  });
+
+  Future<void> crateApiNetGameProbe({
+    required NetGame that,
+    required String ip,
   });
 
   Future<Snapshot> crateApiNetGameReset({required NetGame that});
@@ -450,6 +459,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "NetGame_create_room", argNames: ["that"]);
 
   @override
+  Future<String> crateApiNetGameDebug({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameDebugConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameDebugConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_debug", argNames: ["that"]);
+
+  @override
   Future<List<HostInfo>> crateApiNetGameDiscoveredHosts({
     required NetGame that,
   }) {
@@ -464,7 +504,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -498,7 +538,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -529,7 +569,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -560,7 +600,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -593,7 +633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 14,
             port: port_,
           );
         },
@@ -628,7 +668,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -661,7 +701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -680,6 +720,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "NetGame_leave", argNames: ["that"]);
 
   @override
+  Future<String> crateApiNetGameLogTail({required NetGame that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameLogTailConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameLogTailConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_log_tail", argNames: ["that"]);
+
+  @override
   Future<NetGame> crateApiNetGameNew({
     required int myPeerId,
     required String myName,
@@ -695,7 +766,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -733,7 +804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -754,6 +825,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiNetGameProbe({
+    required NetGame that,
+    required String ip,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame(
+            that,
+            serializer,
+          );
+          sse_encode_String(ip, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetGameProbeConstMeta,
+        argValues: [that, ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetGameProbeConstMeta =>
+      const TaskConstMeta(debugName: "NetGame_probe", argNames: ["that", "ip"]);
+
+  @override
   Future<Snapshot> crateApiNetGameReset({required NetGame that}) {
     return handler.executeNormal(
       NormalTask(
@@ -766,7 +872,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 21,
             port: port_,
           );
         },
@@ -797,7 +903,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 22,
             port: port_,
           );
         },
@@ -828,7 +934,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 23,
             port: port_,
           );
         },
@@ -859,7 +965,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 24,
             port: port_,
           );
         },
@@ -886,7 +992,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 25,
             port: port_,
           );
         },
@@ -913,7 +1019,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1838,6 +1944,10 @@ class NetGameImpl extends RustOpaque implements NetGame {
   Future<void> createRoom() =>
       RustLib.instance.api.crateApiNetGameCreateRoom(that: this);
 
+  /// Discovery diagnostics string for on-device debugging.
+  Future<String> debug() =>
+      RustLib.instance.api.crateApiNetGameDebug(that: this);
+
   Future<List<HostInfo>> discoveredHosts() =>
       RustLib.instance.api.crateApiNetGameDiscoveredHosts(that: this);
 
@@ -1863,10 +1973,20 @@ class NetGameImpl extends RustOpaque implements NetGame {
   /// Stops networking and marks the session closed.
   Future<void> leave() => RustLib.instance.api.crateApiNetGameLeave(that: this);
 
+  /// Tail of the on-device net log for debugging.
+  Future<String> logTail() =>
+      RustLib.instance.api.crateApiNetGameLogTail(that: this);
+
   /// Applies our local move and ships it on the wire. `None` when it is not
   /// our turn or the move is illegal.
   Future<Snapshot?> playLocal({required int m}) =>
       RustLib.instance.api.crateApiNetGamePlayLocal(that: this, m: m);
+
+  /// Unicast discovery probe for networks that drop multicast or broadcast
+  /// (e.g. the Android emulator's slirp NAT): send our announce straight
+  /// to the given address so both sides can hear each other.
+  Future<void> probe({required String ip}) =>
+      RustLib.instance.api.crateApiNetGameProbe(that: this, ip: ip);
 
   Future<Snapshot> reset() =>
       RustLib.instance.api.crateApiNetGameReset(that: this);
