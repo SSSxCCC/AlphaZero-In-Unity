@@ -53,6 +53,10 @@ Windows 脚本会自动结束占用 dll 的 boardgame 进程。
 产物路径：`app\build\windows\x64\runner\Release\boardgame.exe`、
 `app\build\app\outputs\flutter-apk\app-release.apk`。
 
+注意：增量构建下 `boardgame.exe` 的时间戳可能不变——它只是 C++ 运行器壳，
+Dart 代码在 `data\app.so`、Rust 核心在 `boardgame_core.dll`（运行时加载），
+这两者的时间戳才反映代码是否进入产物；`Copy-Item` 保留源文件时间戳属正常。
+
 测试：`cargo test`（Rust 规则/AI/联机）、`flutter test`（Dart UI 无头闭环）。
 
 ## 分支说明
