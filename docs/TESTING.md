@@ -1,0 +1,66 @@
+# 测试指南
+
+怎么跑、跑什么、以及历史 bug 的回归清单。架构分层见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
+环境坑见 [`PITFALLS.md`](PITFALLS.md)。
+
+## 运行方式
+
+```powershell
+cargo test -p boardgame-core        # Rust 规则 / AI / 联机房间
+cd app; flutter test                # Dart UI 无头闭环
+```
+
+跑全量前清场（端口占用会致 bind 失败/选举误判）：
+
+```powershell
+Get-Process boardgame -ErrorAction SilentlyContinue | Stop-Process -Force
+adb -s emulator-5554 forward --remove-all
+```
+
+选举/晋升时序测试在并行高负载下偶发 flaky（AI 自对弈用例占 CPU 60s+）：
+失败先复跑确认，复跑仍红才视为真回归；必要时 `--test-threads=1`。
+
+无头冒烟：`cargo run --release -p boardgame-core --bin selfplay`、
+`cargo run -p boardgame-core --bin net_server`。
+
+## e2e 组合
+
+- Windows × Windows：双/三实例，验证选举、座位、晋升、满员、隐藏。
+- Windows × 模拟器：模拟器当主机时客户机自动回落回环并注册 adb forward，无需手动命令。
+- Windows × 真机（同网段 WiFi）：最接近真实 LAN 的组合。
+- 步骤与窗口坐标见 PITFALLS「联机测试坐标」节；断言点：发现列表、加入指示、
+  开局、双向走子同步、回合标签、断线重连后棋盘一致。
+
+## 回归 bug 目录（新增棋类必须逐条回归）
+
+每条 = 历史 bug 现象 → 期望行为 → 回归点。前 13 条为棋类无关的联机/会话场景，
+新增棋类后**全部换用新棋类名重跑一遍**；14-18 为平台/构建/UI 场景。
+
+| # | 场景 | 期望行为 | 回归点 | 覆盖 |
+|---|---|---|---|---|
+| 1 | 选举双主 | 主机仍在广播时其他客户端不晋升；仅无主机且最小存活 peer id 晋升 | 双客户端同机起房 | `peer_not_promoted_while_host_announces` |
+| 2 | 晋升残留横幅 | 客户端晋升为主机后不残留"主机未响应/对方离线"横幅 | 杀主机看晋升视图 | e2e（杀主机） |
+| 3 | 座位跟随人 | 黑/白存于人：晋升/降级/重进不换色；空位可复用 | 三实例杀主机换人 | `seats_stay_with_people_across_promotion` + e2e |
+| 4 | 原主机回归让位 | 被晋升者重连原主机并经 Welcome 降级，双端 resync | 主机回归 | `host_return_demotes_promoted_client` |
+| 5 | 主机断线重连 | 客户机每秒重试；恢复后快照 resync、续棋 | 杀主机再起 | `host_rejoin_resumes_play`、`client_link_down_and_auto_reconnect` |
+| 6 | 客户退出重进 | Welcome 后快照 resync，双端棋盘对齐续棋 | 客户整退重进 | `client_exit_and_rejoin_resumes_play` |
+| 7 | 重复连接竞态 | join 循环与健康检查竞态不误报离线 | 连接代际守卫 | `duplicate_client_connections_keep_link_up` |
+| 8 | 满员隐藏与拒绝 | 满员无人掉线停播；第三方列表消失；陌生人直连 Refuse；旧 peer 可重进 | 三实例第三个体 | `full_room_refuses_strangers_and_hides_itself` |
+| 9 | 主机退出隐藏房间 | 停播；他端列表约 4s 清空；过期条目加入提示"主机未响应…重试"，回归即重连 | 杀主机后观察列表 | e2e |
+| 10 | 哈希不一致 resync | 走子哈希不符 → `EV_DESYNC` → 主机快照重同步 | 注入坏哈希 | `hash_mismatch_triggers_desync_and_resync` |
+| 11 | 终局同步 | 胜着连同权威终局广播，双端 outcome/棋盘一致 | 下满胜局 | `finished_game_outcome_reaches_both_peers` |
+| 12 | 端口回落 | 固定 TCP 端口被占回落临时端口并带端口回包；同机按 `host_tcp_port()` 直连 | 占 45679 起房 | Rust 集成 |
+| 13 | 模拟器 slirp 主机 | 同机客户机直连失败回落回环 + 自动 adb forward；双向走子通 | 模拟器当主机 | e2e |
+| 14 | release EPERM | release 清单含 INTERNET，APK 内 socket 全通 | 检查清单 + 真机 e2e | 构建检查 |
+| 15 | frb 哈希同步 | 改 Rust API 后重生成+重编，启动无 `Bad state: Content hash` | 改 API 后跑 Dart 测试 | 构建流程 |
+| 16 | 首屏与连接指示 | 创建按钮首屏可见；加入后显示"已连接主机…" | 矮窗口 + 加入 | Dart widget / e2e |
+| 17 | 返回对局 | 局中回房间页再返回，棋盘不变 | 局中返回再返回 | e2e |
+| 18 | AI 合法与可复现 | 各难度返回合法着法；同 seed 可复现 | 各难度自对弈 | Rust 单元 |
+
+## 新增棋类后的回归流程
+
+1. 规则/AI 单元测试按新棋类补齐（见 ADDING-A-GAME 第 6 节）。
+2. 上表 1-13 条换用新棋类名逐条重跑（Rust 集成改游戏名；e2e 用新棋类起房）。
+3. 14-18 按原场景跑一遍（平台无关部分直接复用）。
+4. 全部通过后在本文件目录表追加新棋类一行结论（日期 + 结果），并按 AGENTS.md
+   规则在同一笔 commit 更新本文档与 ADDING-A-GAME.md。

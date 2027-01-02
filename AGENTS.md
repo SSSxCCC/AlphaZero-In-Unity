@@ -7,7 +7,8 @@
 1. `README.md`：项目概览、构建命令、分支说明。
 2. `docs/ARCHITECTURE.md`：整体架构、代码分层、联机协议、断网恢复、AI/测试/构建架构。
 3. `docs/PITFALLS.md`：环境坑与调试经验；换机或新会话先读它。
-4. `docs/ADDING-A-GAME.md`：新增棋类的完整步骤与清单。
+4. `docs/TESTING.md`：测试跑法、e2e 组合、回归 bug 目录（新增棋类逐条回归）。
+5. `docs/ADDING-A-GAME.md`：新增棋类的完整步骤与清单。
 
 ## 提交规则（文档同步，同一笔 commit）
 
@@ -19,6 +20,7 @@
 - `docs/PITFALLS.md`：踩到新坑、修复旧坑、环境/坐标/端口变化 → 同步更新。
 - `docs/ADDING-A-GAME.md`：`Game` trait 契约、frb 流程、会话分发、测试层级、
   构建脚本命令变化 → 同步更新。
+- `docs/TESTING.md`：测试层级、回归场景增删、e2e 组合或清场命令变化 → 同步更新。
 - `README.md`：功能列表、构建命令、产物路径、测试数量、文档链接、分支状态变化 → 同步更新。
 - `AGENTS.md`（本文件）：协作规则、阅读顺序、提交纪律本身变化 → 同步更新。
 

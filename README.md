@@ -6,6 +6,7 @@
 新增棋类按 [`docs/ADDING-A-GAME.md`](docs/ADDING-A-GAME.md) 实施（规则/AI/桥/UI/测试闭环）。
 整体架构与联机协议见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 AI 协作与文档同步规则见 [`AGENTS.md`](AGENTS.md)。
+测试跑法与回归目录见 [`docs/TESTING.md`](docs/TESTING.md)。
 
 ## 构建
 

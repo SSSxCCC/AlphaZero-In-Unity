@@ -103,6 +103,8 @@ cargo build -p boardgame-core
   `cargo run -p boardgame-core --bin net_server`（无房间服务器）。
 - 跑全量前：杀残留 boardgame 进程 + `adb -s emulator-5554 forward --remove-all`
   （端口占用致 bind 失败/选举误判）；选举时序测试并行下偶发 flaky，失败先复跑。
+- **回归**：读 [`TESTING.md`](TESTING.md)「回归 bug 目录」，1-13 条联机/会话场景
+  换用新棋类名逐条重跑，14-18 按原场景跑一遍；结果回写 TESTING.md。
 
 ## 7. 构建与真机/模拟器闭环
 
@@ -124,7 +126,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1       # 两者 + 
 4. frb 重生成 + `cargo build`。
 5. `main_menu.dart` 标签映射；`game_page.dart` 复用或新 painter。
 6. 六层测试全绿（规则/AI/房间/Dart/无头/双端 e2e）。
-7. 三脚本出包；LAN 与断线重连实测通过。
+7. 回归：按 `docs/TESTING.md`「回归 bug 目录」对新棋类跑全部场景并回写结果。
+8. 三脚本出包；LAN 与断线重连实测通过。
 
 常见坑速查见 `docs/PITFALLS.md`（frb 哈希不同步、cargo-ndk 静默失败、
 UIA 坐标漂移、slirp 主机不对称、测试端口占用等）。
