@@ -31,6 +31,7 @@ pub trait Game: Send + Sync {
     fn legal_moves(&self, s: &GameState) -> Vec<u32>;
     fn apply(&self, s: &GameState, m: u32) -> GameState;     // 换 to_move、推 history
     fn hash(&self, s: &GameState) -> u64;    // 确定性内容哈希
+    fn win_line(&self, s: &GameState) -> Option<Vec<usize>>; // 胜利连线格（UI 高亮）
 }
 ```
 
@@ -44,6 +45,8 @@ pub trait Game: Send + Sync {
   断线重同步都靠它）。
 - 同时实现 `Evaluator`（`alphabeta.rs` 的 trait）：静态评估，正值利当前评估方。
   模板见 `GomokuEvaluator`（连珠窗口指数计分）。
+- **`win_line` 必做**：终局时返回构成胜利的那串格子（五子棋 5 格、四子棋 4 格），
+  UI 靠它高亮"为什么赢"；非连线胜负（黑白棋比子数）保持默认 `None` 即可。
 
 ## 2. AI 层：搜索入口
 
@@ -88,6 +91,10 @@ cargo build -p boardgame-core
 - `game_page.dart`：棋盘渲染对"网格 + 每格棋子码"通用（`size` 来自快照、
   点击换算 `r*size+c`），新棋类传 `titlePrefix` 即可复用；需要特殊视觉
   （翻子、叠子、非网格落点）时新增 painter 或页面，不要改通用路径。
+- **通用 UI 反馈（新棋类自动获得，无需额外代码）**：painter 从快照字段驱动——
+  `lastMoves`（每方最后落子）画青色圆环标记、`winCells`（`Game::win_line`）
+  高亮胜利连线、相邻快照 `boardDiff` 驱动落子缩放/翻子挤压动画。重力棋（列索引）
+  的标记由 painter 解析列顶石位置。新棋类只要 `win_line` 正确即全覆盖。
 - 座位/回合标签（`seat` 驱动"你的回合/对方回合"）按 1/2 玩家语义通用；
   >2 人游戏需扩展标签逻辑。
 

@@ -700,7 +700,7 @@ fn bind_discovery() -> (Option<Arc<TokioUdpSocket>>, u16) {
         },
     };
     let port = std_sock.local_addr().map(|a| a.port()).unwrap_or(0);
-    let mut sock = socket2::Socket::from(std_sock);
+    let sock = socket2::Socket::from(std_sock);
     sock.set_reuse_address(true).ok();
     sock.set_multicast_loop_v4(true).ok();
     sock.join_multicast_v4(&DISCOVERY_GROUP.parse().unwrap(), &std::net::Ipv4Addr::UNSPECIFIED)

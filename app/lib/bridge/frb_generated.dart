@@ -1323,6 +1323,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MoveMark> dco_decode_list_move_mark(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_move_mark).toList();
+  }
+
+  @protected
   List<NetEvent> dco_decode_list_net_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_net_event).toList();
@@ -1344,6 +1350,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  MoveMark dco_decode_move_mark(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MoveMark(
+      seat: dco_decode_u_8(arr[0]),
+      cell: dco_decode_u_32(arr[1]),
+    );
   }
 
   @protected
@@ -1381,8 +1399,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Snapshot dco_decode_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return Snapshot(
       board: dco_decode_list_prim_u_8_strict(arr[0]),
       size: dco_decode_u_32(arr[1]),
@@ -1392,6 +1410,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       history: dco_decode_list_prim_u_32_strict(arr[5]),
       outcome: dco_decode_opt_String(arr[6]),
       hash: dco_decode_u_64(arr[7]),
+      lastMoves: dco_decode_list_move_mark(arr[8]),
+      winCells: dco_decode_list_prim_u_32_strict(arr[9]),
     );
   }
 
@@ -1593,6 +1613,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MoveMark> sse_decode_list_move_mark(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MoveMark>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_move_mark(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<NetEvent> sse_decode_list_net_event(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1623,6 +1655,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  MoveMark sse_decode_move_mark(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_seat = sse_decode_u_8(deserializer);
+    var var_cell = sse_decode_u_32(deserializer);
+    return MoveMark(seat: var_seat, cell: var_cell);
   }
 
   @protected
@@ -1683,6 +1723,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_history = sse_decode_list_prim_u_32_strict(deserializer);
     var var_outcome = sse_decode_opt_String(deserializer);
     var var_hash = sse_decode_u_64(deserializer);
+    var var_lastMoves = sse_decode_list_move_mark(deserializer);
+    var var_winCells = sse_decode_list_prim_u_32_strict(deserializer);
     return Snapshot(
       board: var_board,
       size: var_size,
@@ -1692,6 +1734,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       history: var_history,
       outcome: var_outcome,
       hash: var_hash,
+      lastMoves: var_lastMoves,
+      winCells: var_winCells,
     );
   }
 
@@ -1891,6 +1935,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_move_mark(
+    List<MoveMark> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_move_mark(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_net_event(
     List<NetEvent> self,
     SseSerializer serializer,
@@ -1932,6 +1988,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_move_mark(MoveMark self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.seat, serializer);
+    sse_encode_u_32(self.cell, serializer);
   }
 
   @protected
@@ -1982,6 +2045,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_prim_u_32_strict(self.history, serializer);
     sse_encode_opt_String(self.outcome, serializer);
     sse_encode_u_64(self.hash, serializer);
+    sse_encode_list_move_mark(self.lastMoves, serializer);
+    sse_encode_list_prim_u_32_strict(self.winCells, serializer);
   }
 
   @protected

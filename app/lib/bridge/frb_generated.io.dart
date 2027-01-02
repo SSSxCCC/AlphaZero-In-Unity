@@ -101,6 +101,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HostInfo> dco_decode_list_host_info(dynamic raw);
 
   @protected
+  List<MoveMark> dco_decode_list_move_mark(dynamic raw);
+
+  @protected
   List<NetEvent> dco_decode_list_net_event(dynamic raw);
 
   @protected
@@ -111,6 +114,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  MoveMark dco_decode_move_mark(dynamic raw);
 
   @protected
   NetEvent dco_decode_net_event(dynamic raw);
@@ -212,6 +218,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HostInfo> sse_decode_list_host_info(SseDeserializer deserializer);
 
   @protected
+  List<MoveMark> sse_decode_list_move_mark(SseDeserializer deserializer);
+
+  @protected
   List<NetEvent> sse_decode_list_net_event(SseDeserializer deserializer);
 
   @protected
@@ -222,6 +231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  MoveMark sse_decode_move_mark(SseDeserializer deserializer);
 
   @protected
   NetEvent sse_decode_net_event(SseDeserializer deserializer);
@@ -330,6 +342,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_host_info(List<HostInfo> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_move_mark(List<MoveMark> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_net_event(List<NetEvent> self, SseSerializer serializer);
 
   @protected
@@ -346,6 +361,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_move_mark(MoveMark self, SseSerializer serializer);
 
   @protected
   void sse_encode_net_event(NetEvent self, SseSerializer serializer);

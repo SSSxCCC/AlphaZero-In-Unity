@@ -1638,6 +1638,18 @@ impl SseDecode for Vec<crate::net::room::HostInfo> {
     }
 }
 
+impl SseDecode for Vec<crate::api::MoveMark> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::MoveMark>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::net::room::NetEvent> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1671,6 +1683,18 @@ impl SseDecode for Vec<u8> {
             ans_.push(<u8>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::MoveMark {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_seat = <u8>::sse_decode(deserializer);
+        let mut var_cell = <u32>::sse_decode(deserializer);
+        return crate::api::MoveMark {
+            seat: var_seat,
+            cell: var_cell,
+        };
     }
 }
 
@@ -1733,6 +1757,8 @@ impl SseDecode for crate::api::Snapshot {
         let mut var_history = <Vec<u32>>::sse_decode(deserializer);
         let mut var_outcome = <Option<String>>::sse_decode(deserializer);
         let mut var_hash = <u64>::sse_decode(deserializer);
+        let mut var_lastMoves = <Vec<crate::api::MoveMark>>::sse_decode(deserializer);
+        let mut var_winCells = <Vec<u32>>::sse_decode(deserializer);
         return crate::api::Snapshot {
             board: var_board,
             size: var_size,
@@ -1742,6 +1768,8 @@ impl SseDecode for crate::api::Snapshot {
             history: var_history,
             outcome: var_outcome,
             hash: var_hash,
+            last_moves: var_lastMoves,
+            win_cells: var_winCells,
         };
     }
 }
@@ -1910,6 +1938,22 @@ impl flutter_rust_bridge::IntoIntoDart<crate::net::room::HostInfo> for crate::ne
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::MoveMark {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.seat.into_into_dart().into_dart(),
+            self.cell.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::MoveMark {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::MoveMark> for crate::api::MoveMark {
+    fn into_into_dart(self) -> crate::api::MoveMark {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::net::room::NetEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1944,6 +1988,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::Snapshot {
             self.history.into_into_dart().into_dart(),
             self.outcome.into_into_dart().into_dart(),
             self.hash.into_into_dart().into_dart(),
+            self.last_moves.into_into_dart().into_dart(),
+            self.win_cells.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2065,6 +2111,16 @@ impl SseEncode for Vec<crate::net::room::HostInfo> {
     }
 }
 
+impl SseEncode for Vec<crate::api::MoveMark> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::MoveMark>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::net::room::NetEvent> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2092,6 +2148,14 @@ impl SseEncode for Vec<u8> {
         for item in self {
             <u8>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::MoveMark {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u8>::sse_encode(self.seat, serializer);
+        <u32>::sse_encode(self.cell, serializer);
     }
 }
 
@@ -2141,6 +2205,8 @@ impl SseEncode for crate::api::Snapshot {
         <Vec<u32>>::sse_encode(self.history, serializer);
         <Option<String>>::sse_encode(self.outcome, serializer);
         <u64>::sse_encode(self.hash, serializer);
+        <Vec<crate::api::MoveMark>>::sse_encode(self.last_moves, serializer);
+        <Vec<u32>>::sse_encode(self.win_cells, serializer);
     }
 }
 

@@ -40,6 +40,11 @@ impl Connect4 {
 
     /// Winner if any line of 4 is complete.
     pub fn winner(&self, board: &[u8]) -> Option<Player> {
+        self.winner_line(board).map(|(p, _)| p)
+    }
+
+    /// Winner plus the exact cells of the winning line (UI highlight).
+    pub fn winner_line(&self, board: &[u8]) -> Option<(Player, Vec<usize>)> {
         const DIRS: [(isize, isize); 4] = [(0, 1), (1, 0), (1, 1), (1, -1)];
         for r in 0..self.height {
             for c in 0..self.width {
@@ -62,7 +67,15 @@ impl Connect4 {
                         cc += dc;
                     }
                     if count >= 4 {
-                        return Some(p);
+                        let mut line = Vec::with_capacity(count);
+                        let mut lr = r;
+                        let mut lc = c;
+                        for _ in 0..count {
+                            line.push(self.cell(lr, lc));
+                            lr = (lr as isize + dr) as usize;
+                            lc = (lc as isize + dc) as usize;
+                        }
+                        return Some((p, line));
                     }
                 }
             }
@@ -129,6 +142,10 @@ impl Game for Connect4 {
         let mut data = s.board.clone();
         data.push(s.to_move);
         fnv1a(&data)
+    }
+
+    fn win_line(&self, s: &GameState) -> Option<Vec<usize>> {
+        self.winner_line(&s.board).map(|(_, line)| line)
     }
 }
 

@@ -53,6 +53,11 @@ pub trait Game: Send + Sync {
     /// Deterministic content hash of a state. Powers replay logs, network
     /// anti-cheat checks and cross-language consistency tests.
     fn hash(&self, s: &GameState) -> u64;
+    /// Cells of the winning line, for the UI "why did I win" highlight.
+    /// `None` while ongoing or for games whose win is not a line (reversi).
+    fn win_line(&self, _s: &GameState) -> Option<Vec<usize>> {
+        None
+    }
 }
 
 /// FNV-1a 64-bit hash over raw bytes.

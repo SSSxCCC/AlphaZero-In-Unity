@@ -122,6 +122,25 @@ abstract class NetGame implements RustOpaqueInterface {
   Future<void> startGame();
 }
 
+/// One seat's most recent move: who played and on which cell/column.
+class MoveMark {
+  final int seat;
+  final int cell;
+
+  const MoveMark({required this.seat, required this.cell});
+
+  @override
+  int get hashCode => seat.hashCode ^ cell.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MoveMark &&
+          runtimeType == other.runtimeType &&
+          seat == other.seat &&
+          cell == other.cell;
+}
+
 /// Serializable view of a game state for the UI.
 class Snapshot {
   final Uint8List board;
@@ -141,6 +160,13 @@ class Snapshot {
   final String? outcome;
   final BigInt hash;
 
+  /// Last move of each seat that has played, for the UI last-move marker.
+  final List<MoveMark> lastMoves;
+
+  /// Cells of the winning line (empty unless someone won), for the UI
+  /// highlight that shows *why* the game ended.
+  final Uint32List winCells;
+
   const Snapshot({
     required this.board,
     required this.size,
@@ -150,6 +176,8 @@ class Snapshot {
     required this.history,
     this.outcome,
     required this.hash,
+    required this.lastMoves,
+    required this.winCells,
   });
 
   @override
@@ -161,7 +189,9 @@ class Snapshot {
       toMove.hashCode ^
       history.hashCode ^
       outcome.hashCode ^
-      hash.hashCode;
+      hash.hashCode ^
+      lastMoves.hashCode ^
+      winCells.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -175,5 +205,7 @@ class Snapshot {
           toMove == other.toMove &&
           history == other.history &&
           outcome == other.outcome &&
-          hash == other.hash;
+          hash == other.hash &&
+          lastMoves == other.lastMoves &&
+          winCells == other.winCells;
 }

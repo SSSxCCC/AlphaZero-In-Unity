@@ -17,6 +17,10 @@ class FakeBoardSession implements BoardSession {
   int toMove = 1;
   String? outcome;
   final Random rng = Random(1);
+  /// Last move cell per seat (index 0 unused), mirrors the Rust session.
+  final List<int> lastBySeat = [0, 0, 0];
+  /// Winning line cells, mirrors the Rust session's win_cells.
+  Uint32List winCellsList = Uint32List(0);
 
   @override
   Future<Snapshot> snapshot() async => Snapshot(
@@ -28,6 +32,11 @@ class FakeBoardSession implements BoardSession {
         history: Uint32List(0),
         outcome: outcome,
         hash: BigInt.zero,
+        lastMoves: [
+          for (int seat = 1; seat <= 2; seat++)
+            if (lastBySeat[seat] != 0) MoveMark(seat: seat, cell: lastBySeat[seat]),
+        ],
+        winCells: winCellsList,
       );
 
   @override
@@ -36,6 +45,7 @@ class FakeBoardSession implements BoardSession {
       return null;
     }
     board[m] = 1;
+    lastBySeat[1] = m;
     toMove = 2;
     _checkEnd();
     return snapshot();
@@ -53,6 +63,7 @@ class FakeBoardSession implements BoardSession {
     if (empty.isEmpty) return null;
     final m = empty[rng.nextInt(empty.length)];
     board[m] = 2;
+    lastBySeat[2] = m;
     toMove = 1;
     _checkEnd();
     return snapshot();
@@ -63,6 +74,8 @@ class FakeBoardSession implements BoardSession {
     board.fillRange(0, board.length, 0);
     toMove = 1;
     outcome = null;
+    lastBySeat.setRange(0, 3, [0, 0, 0]);
+    winCellsList = Uint32List(0);
     return snapshot();
   }
 
@@ -101,6 +114,15 @@ class FakeBoardSession implements BoardSession {
           }
           if (count >= 5) {
             outcome = 'win:$p';
+            final line = <int>[];
+            int lr = r;
+            int lc = c;
+            for (int k = 0; k < count; k++) {
+              line.add(lr * size + lc);
+              lr += d[0];
+              lc += d[1];
+            }
+            winCellsList = Uint32List.fromList(line);
             return;
           }
         }

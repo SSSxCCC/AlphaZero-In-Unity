@@ -28,6 +28,18 @@ pub struct Snapshot {
     /// `None` while ongoing; `"win:<player>"` or `"draw"` when finished.
     pub outcome: Option<String>,
     pub hash: u64,
+    /// Last move of each seat that has played, for the UI last-move marker.
+    pub last_moves: Vec<MoveMark>,
+    /// Cells of the winning line (empty unless someone won), for the UI
+    /// highlight that shows *why* the game ended.
+    pub win_cells: Vec<u32>,
+}
+
+/// One seat's most recent move: who played and on which cell/column.
+#[frb]
+pub struct MoveMark {
+    pub seat: u8,
+    pub cell: u32,
 }
 
 /// Builds the (rules, evaluator) pair for a registered game name.
@@ -68,6 +80,8 @@ pub struct GameSession {
     eval: Box<dyn Evaluator>,
     state: GameState,
     seed: u64,
+    /// Index by seat: last move cell (0 = none yet). Drives UI markers.
+    last_by_seat: Vec<u32>,
 }
 
 impl GameSession {
@@ -79,11 +93,13 @@ impl GameSession {
             eval: e,
             state,
             seed: 0x5eed,
+            last_by_seat: vec![0; 3],
         }
     }
 
     pub fn reset(&mut self) -> Snapshot {
         self.state = self.game.initial();
+        self.last_by_seat = vec![0; 3];
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         self.snapshot()
     }
@@ -104,6 +120,18 @@ impl GameSession {
             history: s.history.clone(),
             outcome,
             hash: self.game.hash(&s),
+            last_moves: (1u8..=2)
+                .map(|seat| MoveMark {
+                    seat,
+                    cell: self.last_by_seat[seat as usize],
+                })
+                .filter(|m| m.cell != 0)
+                .collect(),
+            win_cells: self
+                .game
+                .win_line(&s)
+                .map(|line| line.into_iter().map(|i| i as u32).collect())
+                .unwrap_or_default(),
         }
     }
 
@@ -117,6 +145,7 @@ impl GameSession {
         if !self.game.legal_moves(&self.state).contains(&m) {
             return None;
         }
+        self.last_by_seat[self.state.to_move as usize] = m;
         self.state = self.game.apply(&self.state, m);
         Some(self.snapshot())
     }
@@ -140,6 +169,7 @@ impl GameSession {
         } else {
             ai::search_move(self.game.as_ref(), self.eval.as_ref(), &self.state, difficulty, self.seed)?
         };
+        self.last_by_seat[self.state.to_move as usize] = m;
         self.state = self.game.apply(&self.state, m);
         Some(self.snapshot())
     }
@@ -291,4 +321,73 @@ pub fn game_list() -> Vec<String> {
 #[frb]
 pub fn default_difficulty() -> Difficulty {
     Difficulty::Normal
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_tracks_last_moves_per_seat() {
+        let mut s = GameSession::new("gomoku".to_string());
+        let snap = s.play_human(112).unwrap();
+        assert_eq!(snap.last_moves.len(), 1);
+        assert_eq!(snap.last_moves[0].seat, 1);
+        assert_eq!(snap.last_moves[0].cell, 112);
+        let snap2 = s.play_human(113).unwrap();
+        assert_eq!(snap2.last_moves.len(), 2);
+        assert!(snap2
+            .last_moves
+            .iter()
+            .any(|m| m.seat == 2 && m.cell == 113));
+        // Reset clears the markers.
+        let snap3 = s.reset();
+        assert!(snap3.last_moves.is_empty());
+    }
+
+    #[test]
+    fn session_reports_win_line_and_markers_for_all_games() {
+        // Gomoku: black completes row 7 cols 3..7; win cells = that line.
+        let mut s = GameSession::new("gomoku".to_string());
+        for m in [
+            7 * 15 + 3u32,
+            7 * 15 + 8,
+            7 * 15 + 4,
+            7 * 15 + 9,
+            7 * 15 + 5,
+            7 * 15 + 10,
+            7 * 15 + 6,
+            7 * 15 + 11,
+            7 * 15 + 7,
+        ] {
+            s.play_human(m);
+        }
+        let snap = s.snapshot();
+        assert_eq!(snap.outcome.as_deref(), Some("win:1"));
+        assert_eq!(
+            snap.win_cells,
+            (3u32..8).map(|c| 7 * 15 + c).collect::<Vec<u32>>()
+        );
+        assert_eq!(snap.last_moves.len(), 2);
+
+        // Connect4: black fills bottom row cols 0..3; win cells = those four.
+        let mut c = GameSession::new("connect4".to_string());
+        for m in [0u32, 4, 1, 4, 2, 4, 3] {
+            c.play_human(m);
+        }
+        let csnap = c.snapshot();
+        assert_eq!(csnap.outcome.as_deref(), Some("win:1"));
+        // Discs stack from the bottom: the core's last row (row 5) is the
+        // bottom row, so the winning line is cells 35..38.
+        assert_eq!(csnap.win_cells, vec![35, 36, 37, 38]);
+
+        // Reversi: opening move tracked, no line win, no win cells.
+        let mut r = GameSession::new("reversi".to_string());
+        let rsnap = r.play_human(29).unwrap();
+        assert_eq!(rsnap.last_moves.len(), 1);
+        assert_eq!(rsnap.last_moves[0].seat, 1);
+        assert_eq!(rsnap.last_moves[0].cell, 29);
+        assert!(rsnap.win_cells.is_empty());
+        assert!(rsnap.outcome.is_none());
+    }
 }

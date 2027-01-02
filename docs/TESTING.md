@@ -15,6 +15,10 @@ cd app; flutter test                # Dart UI 无头闭环
 ```powershell
 Get-Process boardgame -ErrorAction SilentlyContinue | Stop-Process -Force
 adb -s emulator-5554 forward --remove-all
+# 设备上残留的应用房间主机会经 adb forward 应答测试的重连拨号（幻影主机），
+# 造成选举/晋升测试假红；跑全量前停掉两端应用：
+adb -s emulator-5554 shell am force-stop com.sssxccc.boardgame
+adb -s 192.168.31.149:41487 shell am force-stop com.sssxccc.boardgame
 ```
 
 选举/晋升时序测试在并行高负载下偶发 flaky（AI 自对弈用例占 CPU 60s+）：
@@ -56,6 +60,7 @@ adb -s emulator-5554 forward --remove-all
 | 16 | 首屏与连接指示 | 创建按钮首屏可见；加入后显示"已连接主机…" | 矮窗口 + 加入 | Dart widget / e2e |
 | 17 | 返回对局 | 局中回房间页再返回，棋盘不变 | 局中返回再返回 | e2e |
 | 18 | AI 合法与可复现 | 各难度返回合法着法；同 seed 可复现 | 各难度自对弈 | Rust 单元 |
+| 19 | 通用 UI 反馈 | 每方最后落子有圆环标记；落子/翻子有动画（黑白棋翻子可读为"对方落子+我方翻子"）；终局高亮胜利连线（五子棋 5 格/四子棋 4 格） | 三棋人机+联机各走几步截图核对 | e2e + `boardDiff` 单测 |
 
 ## 新增棋类后的回归流程
 
@@ -75,3 +80,10 @@ adb -s emulator-5554 forward --remove-all
 
 参数化回归说明：`net/game.rs` 三个联机测试对三棋循环重跑（游戏名取精确键）；
 发现主机按 peer id 挑选避免并发互抢；黑白棋重置断言比对初始占位格而非空盘。
+
+UI 反馈回归（条目 19，2027-01-02）：黑白棋人机 e2e 截帧确认翻子挤压动画中间帧
+与双方最后落子青环；五子棋人机 e2e 截帧确认终局黄色高亮胜利连线（AI 斜线五连）
+与双方最后落子青环。`boardDiff` 单测 + `api` 会话单测（`session_tracks_last_moves_per_seat`、
+`session_reports_win_line_and_markers_for_all_games`）覆盖逻辑层。
+环境注意：跑全量/座位测试前需停掉两端设备上的应用（残留房间主机经 adb forward
+应答会造成选举假红），见上文清场步骤。
