@@ -3,6 +3,7 @@
 几十种热门棋类的人机/局域网对战合集，重构自原 Unity 版 AlphaZero-In-Unity。
 
 开发环境踩坑与调试经验见 [`docs/PITFALLS.md`](docs/PITFALLS.md)（换机/新会话先读它）。
+新增棋类按 [`docs/ADDING-A-GAME.md`](docs/ADDING-A-GAME.md) 实施（规则/AI/桥/UI/测试闭环）。
 
 ## 断网恢复
 
