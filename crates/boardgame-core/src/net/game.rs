@@ -102,6 +102,11 @@ impl NetGameCore {
         }
     }
 
+    /// Client side: true once the TCP link to the host is established.
+    pub fn connected_to_host(&self) -> bool {
+        self.room.connected_to_host()
+    }
+
     /// True while client join attempts keep failing (dead/stale host).
     pub fn join_failed(&self) -> bool {
         self.room.join_failed()

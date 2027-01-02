@@ -46,6 +46,9 @@ abstract class GomokuSession implements RustOpaqueInterface {
 abstract class NetGame implements RustOpaqueInterface {
   Future<Uint32List> connectedPeers();
 
+  /// Client side: true once joined to a host (Welcome received).
+  Future<bool> connectedToHost();
+
   /// Host only: listen for peers and announce the room.
   Future<void> createRoom();
 

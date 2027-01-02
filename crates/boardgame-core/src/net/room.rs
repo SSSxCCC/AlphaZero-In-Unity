@@ -568,6 +568,12 @@ impl RoomClient {
         !self.inner.lock().unwrap().link_down
     }
 
+    /// Client side: true once the TCP link to the host is established
+    /// (Welcome received), false before joining or while reconnecting.
+    pub fn connected_to_host(&self) -> bool {
+        self.inner.lock().unwrap().client_writer.is_some()
+    }
+
     /// Client side: true while join attempts keep failing (dead/stale host).
     pub fn join_failed(&self) -> bool {
         self.inner.lock().unwrap().join_failed
@@ -1578,6 +1584,30 @@ mod tests {
         host.create_room();
         wait_for(|| peer.link_up().then_some(())).await;
         eprintln!("[t] reconnected");
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn client_connected_to_host_flag() {
+        let host = RoomClient::new(95, "H5".to_string(), "connflag-test".to_string());
+        let peer = RoomClient::new(96, "P5".to_string(), "connflag-test".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        assert!(!peer.connected_to_host(), "flag must stay false before joining");
+
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| peer.connected_to_host().then_some(())).await;
+        assert!(peer.connected_to_host(), "flag must be set once joined");
+        assert_eq!(host.connected_peers().len(), 1);
+
+        // Host drop clears the flag so the UI can show a disconnected state.
+        host.leave();
+        wait_for(|| (!peer.connected_to_host()).then_some(())).await;
+        assert!(!peer.connected_to_host());
 
         host.leave();
         peer.leave();

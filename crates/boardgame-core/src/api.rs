@@ -188,6 +188,11 @@ impl NetGame {
         self.core.opponent_online()
     }
 
+    /// Client side: true once joined to a host (Welcome received).
+    pub fn connected_to_host(&self) -> bool {
+        self.core.connected_to_host()
+    }
+
     /// True while client join attempts keep failing (dead/stale host).
     pub fn join_failed(&self) -> bool {
         self.core.join_failed()

@@ -41,6 +41,8 @@ class _RoomPageState extends State<RoomPage> {
   bool _entered = false;
   /// Client side: join attempts keep failing (dead/stale host).
   bool _joinFailed = false;
+  /// Client side: TCP link to the host is currently up.
+  bool _online = false;
   NetBoardSession? _net;
 
   @override
@@ -99,6 +101,7 @@ class _RoomPageState extends State<RoomPage> {
       final connected = await room.connectedPeers();
       final isHost = await room.isHost();
       final joinFailed = await room.joinFailed();
+      final online = await room.connectedToHost();
       final dbg = await room.debug();
       final tail = await room.logTail();
       if (!mounted) return;
@@ -108,6 +111,7 @@ class _RoomPageState extends State<RoomPage> {
         _isHost = isHost;
         _started = started;
         _joinFailed = joinFailed;
+        _online = online;
         _dbg = tail.isEmpty ? dbg : '$dbg  tail: $tail';
       });
       if (started && !_entered) {
@@ -205,10 +209,37 @@ class _RoomPageState extends State<RoomPage> {
               ),
               scheme.surfaceContainerHigh,
             ),
+            // Create-room card first: below the fold on short windows the
+            // button used to be easy to miss, leaving two clients staring at
+            // an empty discovery list with nobody hosting.
+            if (!_isHost)
+              card(
+                OutlinedButton(
+                  onPressed: room == null ? null : () => room.createRoom(),
+                  child: const Text('创建房间（主机）'),
+                ),
+                scheme.surfaceContainerHigh,
+              ),
             // Discovery list card (client) / connected players card (host).
             if (!_isHost)
               card(
-                _hosts.isEmpty
+                _online && !_started
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.wifi, color: Colors.green),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                '已连接主机，等待主机开始游戏…',
+                                style: TextStyle(color: Colors.green),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _hosts.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Row(
@@ -290,15 +321,6 @@ class _RoomPageState extends State<RoomPage> {
               ),
               scheme.surfaceContainerHigh,
             ),
-            // Create-room card.
-            if (!_isHost)
-              card(
-                OutlinedButton(
-                  onPressed: room == null ? null : () => room.createRoom(),
-                  child: const Text('创建房间（主机）'),
-                ),
-                scheme.surfaceContainerHigh,
-              ),
           ],
         ),
       ),
