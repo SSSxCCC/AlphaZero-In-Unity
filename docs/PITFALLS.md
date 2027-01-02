@@ -47,6 +47,13 @@
   用满）。`-Headless` 降不了；要省只能调低 hw.ramSize（现 2048，再低怕 LMK 杀应用）
   或不用时 `adb -s emulator-5554 emu kill` 整块拿回。
 - 无头模式下 adb 截图/注入/uiautomator 全部可用，自动化不受影响。
+- **模拟器当"主机"时可达性不对称**：guest→host 方向（TCP/组播）通，host→guest
+  无路由；且 guest 的公告被 slirp NAT 成宿主机 LAN IP，同机客户机直连该 IP 的
+  45679 必失败（宿主上没人监听），表现为"主机未响应"。处置：客户机直连失败回落
+  `127.0.0.1:同端口`，回环也失败时自动执行一次 `adb forward tcp:<port> tcp:<port>`。
+- **`adb forward` 只监听 127.0.0.1**：LAN IP 同端口仍 refused；多设备时不带 `-s` 的
+  `adb forward` / `forward --remove-all` 报 `more than one device/emulator`，
+  必须 `adb -s emulator-5554 ...`（真机与模拟器同时在线是常态）。
 
 ## Windows 宿主 / 自动化 / 网络
 
@@ -54,6 +61,11 @@
   用 `git -c http.proxy= -c https.proxy= push` 绕过。
 - **窗口自动化**：`SetWindowPos` 移窗后高度会被屏幕夹取，点击前用 `GetWindowRect`
   校准；按钮被裁切时先加高窗口再点。`mouse_event` 左键 down/up 即可触发 Flutter 点击。
+- **Flutter 语义树在 UIA 下不完整**：按窗口 `FromHandle` 只暴露 FLUTTERVIEW Pane、
+  拿不到按钮节点（root 级搜索也不稳定）；且按钮 Y 坐标随状态卡高度漂移（调试尾行、
+  连接指示增减都会推按钮）。处置：点击前截屏实测坐标再 `mouse_event`，或点完截图确认；
+  不要硬编码一次成功的坐标复用。模拟器 tap 用 qemu 进程 `GetWindowRect` 取窗口矩形
+  再换算客户机坐标（模拟器窗口有边框/标题栏偏移）。
 - **pktmon 抓包**需提权 cmd；用于证实包是否到达网卡（区分"没发"与"没到"）。
 
 ## 联机测试坐标（当前布局，供复跑参考）
@@ -62,7 +74,35 @@
   随调试尾行/键盘开合位移（无键盘有列表 ≈ (835,1122)，键盘开有列表 ≈ (835,1250)）；
   TextField ≈ (345,527)；棋盘天元 ≈ (540,1342)、偏右一点 ≈ (677,1342)。
 - Windows 窗口 (40,40,1300,960)：主菜单「局域网」≈ (1194,257)；「创建房间（主机）」
-  ≈ (687,920)；主机页「开始游戏」≈ (687,837)；棋盘天元 ≈ (678,596)。
+  ≈ (687,920)；主机页「开始游戏」≈ (687,837)；棋盘天元 ≈ (678,596）。
+- Windows 窗口 (0,0,1100,1500)（双/三实例常用布局）：「局域网」chip ≈ (947,220)；
+  「创建房间（主机）」≈ (545,797)（随状态卡高度漂移 ±40，先截屏确认）；客户端
+  「加入」≈ (903,967)；主机「开始游戏」≈ (545,963)；棋盘左上格 ≈ (74,349)。
+  第二实例放 (1200,0) 同尺寸，坐标加 1200。
+- 模拟器窗口 500x1000：「开始游戏」≈ 窗口内 (107,620)；棋盘左上格 ≈ (51,377)；
+  主菜单「局域网」chip 在主菜单行右侧。
+
+## 测试环境（跑全量测试前）
+
+- **残留进程/转发占端口致 cargo 测试异常**：上轮 boardgame.exe 残留占 45678/45679，
+  `adb forward tcp:45679` 也让宿主监听 45679，全量跑时出现 bind 失败/选举误判。
+  处置：跑全量前 `Get-Process boardgame | Stop-Process -Force` +
+  `adb -s emulator-5554 forward --remove-all`。
+- **选举/晋升时序测试并行下 flaky**：AI 自对弈用例占 CPU 60s+，全量并行时
+  `seats_stay_with_people_across_promotion`、`host_return_demotes_promoted_client`
+  等偶发超时失败，单跑即过。处置：全量失败先复跑确认，勿直接改代码；必要时
+  `--test-threads=1`。
+
+## 仓库历史 / 大文件
+
+- **重写历史移除已提交大文件**：`git filter-repo` 未安装时用内置
+  `git filter-branch --index-filter` 删路径 + 删 `refs/original/*` +
+  `git reflog expire --expire=now --all` + `git gc --prune=now` 才真正缩小
+  （实测 .git 27.1 MB → 4.5 MB）。重写后必须 `git push --all --tags --force`，
+  并用新克隆验证无残留、体积正确。
+- **构建产物 `.so` 不入库**：jniLibs 双 ABI 的 `libboardgame_core.so` 由
+  `scripts/build-android.ps1`（cargo-ndk）/`build-all.ps1` 现编现放，`.gitignore`
+  排除该目录；克隆者自行编译。exe 同理是 C++ 壳，Dart 在 `data\app.so`、Rust 在 dll。
 
 ## 本机路径（换机后按新路径替换）
 
