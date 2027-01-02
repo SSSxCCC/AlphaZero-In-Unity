@@ -312,7 +312,6 @@ mod tests {
         wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
         host.start_game();
         wait_for(|| peer.game_started().then_some(())).await;
-        eprintln!("[reset {game}] started");
 
         let (g, other) = (&host, &peer);
         wait_for(|| {
@@ -322,13 +321,11 @@ mod tests {
         })
         .await;
         assert!(g.play_local(first_move(game)).is_some());
-        eprintln!("[reset {game}] first move sent");
         wait_for(|| {
             peer.drain();
             peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
         })
         .await;
-        eprintln!("[reset {game}] move synced");
 
         host.reset();
         let want = initial_nonempty(game);
@@ -345,7 +342,6 @@ mod tests {
             (occ == want).then_some(())
         })
         .await;
-        eprintln!("[reset {game}] reset synced");
         let hs = host.snapshot();
         let ps = peer.snapshot();
         assert_eq!(hs.board, ps.board, "boards must agree after reset");
@@ -359,7 +355,6 @@ mod tests {
         })
         .await;
         assert!(host.play_local(first_move(game)).is_some());
-        eprintln!("[reset {game}] resumed move sent");
         wait_for(|| {
             peer.drain();
             peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
