@@ -17,11 +17,15 @@ class GomokuPage extends StatefulWidget {
     this.createSession,
     this.externalUpdates,
     this.titlePrefix = '五子棋',
+    this.game = 'gomoku',
   });
 
   final Future<BoardSession> Function()? createSession;
   final ValueListenable<Snapshot?>? externalUpdates;
   final String titlePrefix;
+
+  /// Registered game name used when [createSession] is not injected.
+  final String game;
 
   @override
   State<GomokuPage> createState() => _GomokuPageState();
@@ -65,7 +69,8 @@ class _GomokuPageState extends State<GomokuPage> {
   }
 
   Future<void> _init() async {
-    final session = await (widget.createSession?.call() ?? defaultSession());
+    final session =
+        await (widget.createSession?.call() ?? defaultSession(game: widget.game));
     final snap = await session.snapshot();
     if (!mounted) return;
     setState(() {
@@ -188,12 +193,18 @@ class _GomokuPageState extends State<GomokuPage> {
       body: LayoutBuilder(
         builder: (context, cons) {
           if (_snap == null) return const Center(child: CircularProgressIndicator());
-          final side = (cons.maxWidth < cons.maxHeight ? cons.maxWidth : cons.maxHeight) - 24;
+          final w = _snap!.size;
+          final h = _snap!.height;
+          final colMode = _snap!.colMode;
+          // Fit the board preserving square cells (works for any aspect).
+          final cellX = (cons.maxWidth - 44) / w;
+          final cellY = (cons.maxHeight - 44) / h;
+          final cell = cellX < cellY ? cellX : cellY;
           return Center(
             child: Container(
               key: _boxKey,
-              width: side,
-              height: side,
+              width: cell * w + 20,
+              height: cell * h + 20,
               // 木质棋盘底色，黑棋/白棋都清晰可见
               decoration: BoxDecoration(
                 color: const Color(0xFFE0A860),
@@ -203,22 +214,17 @@ class _GomokuPageState extends State<GomokuPage> {
                 ],
               ),
               padding: const EdgeInsets.all(10),
-              child: LayoutBuilder(
-                builder: (context, inner) {
-                  final size = _snap!.size;
-                  final cell = inner.maxWidth / size;
-                  return GestureDetector(
-                    onTapDown: (d) {
-                      final c = (d.localPosition.dx / cell).floor().clamp(0, size - 1);
-                      final r = (d.localPosition.dy / cell).floor().clamp(0, size - 1);
-                      _tapCell(r * size + c);
-                    },
-                    child: CustomPaint(
-                      size: Size(inner.maxWidth, inner.maxWidth),
-                      painter: _BoardPainter(_snap!.board, size, cell),
-                    ),
-                  );
+              child: GestureDetector(
+                onTapDown: (d) {
+                  final c = (d.localPosition.dx / cell).floor().clamp(0, w - 1);
+                  final r = (d.localPosition.dy / cell).floor().clamp(0, h - 1);
+                  // Gravity games take a column index; others a cell index.
+                  _tapCell(colMode ? c : r * w + c);
                 },
+                child: CustomPaint(
+                  size: Size(cell * w, cell * h),
+                  painter: _BoardPainter(_snap!.board, w, h, cell),
+                ),
               ),
             ),
           );
@@ -229,10 +235,11 @@ class _GomokuPageState extends State<GomokuPage> {
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.board, this.size, this.cell);
+  _BoardPainter(this.board, this.w, this.h, this.cell);
 
   final dynamic board;
-  final int size;
+  final int w;
+  final int h;
   final double cell;
 
   @override
@@ -241,17 +248,18 @@ class _BoardPainter extends CustomPainter {
       ..color = Colors.black54
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    for (int i = 0; i <= size; i++) {
-      final off = i * cell;
-      canvas.drawLine(Offset(off, 0), Offset(off, canvasSize.height), grid);
-      canvas.drawLine(Offset(0, off), Offset(canvasSize.width, off), grid);
+    for (int i = 0; i <= w; i++) {
+      canvas.drawLine(Offset(i * cell, 0), Offset(i * cell, h * cell), grid);
+    }
+    for (int j = 0; j <= h; j++) {
+      canvas.drawLine(Offset(0, j * cell), Offset(w * cell, j * cell), grid);
     }
     final black = Paint()..color = Colors.black87;
     final white = Paint()..color = Colors.white;
     final radius = cell * 0.4;
-    for (int r = 0; r < size; r++) {
-      for (int c = 0; c < size; c++) {
-        final v = board[r * size + c] as int;
+    for (int r = 0; r < h; r++) {
+      for (int c = 0; c < w; c++) {
+        final v = board[r * w + c] as int;
         if (v == 0) continue;
         final center = Offset((c + 0.5) * cell, (r + 0.5) * cell);
         canvas.drawCircle(center, radius, v == 1 ? black : white);

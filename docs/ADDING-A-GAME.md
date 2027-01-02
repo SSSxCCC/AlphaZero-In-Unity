@@ -54,18 +54,24 @@ pub trait Game: Send + Sync {
 - 难度 = 深度 + 随机性：`Difficulty::depth()` 已给 1..4；随机项用入参 `seed`
   保证可复现（测试与回放依赖确定性）。
 - 大棋盘/大分支比（围棋类）走 `src/mcts.rs` 的同款入口约定，后续替换实现。
+- 小分支棋类（四子棋/黑白棋已这么做）可直接用通用入口
+  `ai::search_move(g, eval, s, difficulty, seed)`：即时胜 shortcut + Easy
+  随机 + 根节点 negamax（`negamax_dyn`），无需每棋类写入口。
 
 ## 3. 会话与 frb 桥
 
 `src/api.rs`：
 - `game_list()` 追加新名字（UI 主菜单与房间过滤都读它）。
-- 会话：现状 `GomokuSession` 是具体类型。最小路径是照抄一个 `<Name>Session`
-  （`new/reset/snapshot/play_human/play_ai/restore`），`play_ai` 里调第 2 步入口；
-  进阶路径是把会话泛化为持 `Box<dyn Game>` + 评估器/搜索闭包（frb `opaque`
-  结构体字段不受限，可行）。
-- `NetGameCore::new(my_peer_id, my_name, game)` 已收 `game: String`：在
-  `src/net/game.rs` 的 `Core.session` 处按名字分发到对应会话即可，房间层不动。
-- `Snapshot` 已通用（board/size/to_move/history/outcome/hash），无需改。
+- 会话：`GameSession` 已泛化为持 `Box<dyn Game>` + `Box<dyn Evaluator>`。
+  新棋类在 `build_game(name)` 加一个分支即可；有换边/pass 语义的棋类
+  （如黑白棋）在 `normalize_state` 里追加分支（snapshot/play_human/play_ai
+  读取与落子前都会先 normalize）。
+- `NetGameCore::new(my_peer_id, my_name, game)` 已把 `game` 传给
+  `GameSession::new`，房间层与 `src/net/game.rs` 无需改动。
+- `Snapshot` 含 board/size/height/col_mode/to_move/history/outcome/hash；
+  重力类棋（列落子）置 `column_moves()=true`，UI 按列索引发送走法。
+- UI：`main_menu.dart`/`room_page.dart` 的 `_gameLabel` 加中文名；
+  `GomokuPage` 传 `game:` 参数（人机模式按名建会话）。
 
 改完 Rust API 后必须重生成桥并重编，否则 Dart 侧 content hash 不同步：
 

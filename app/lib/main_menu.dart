@@ -12,7 +12,18 @@ class MainMenuPage extends StatefulWidget {
   State<MainMenuPage> createState() => _MainMenuPageState();
 }
 
-String _gameLabel(String g) => g == 'gomoku' ? '五子棋' : g;
+String _gameLabel(String g) {
+  switch (g) {
+    case 'gomoku':
+      return '五子棋';
+    case 'connect4':
+      return '四子棋';
+    case 'reversi':
+      return '黑白棋';
+    default:
+      return g;
+  }
+}
 
 class _MainMenuPageState extends State<MainMenuPage> {
   List<String> _games = const ['gomoku'];
@@ -47,7 +58,12 @@ class _MainMenuPageState extends State<MainMenuPage> {
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const GomokuPage()),
+                      MaterialPageRoute(
+                        builder: (_) => GomokuPage(
+                          game: g,
+                          titlePrefix: _gameLabel(g),
+                        ),
+                      ),
                     ),
                     child: const Text('人机'),
                   ),

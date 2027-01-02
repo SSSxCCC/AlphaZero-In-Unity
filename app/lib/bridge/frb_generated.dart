@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1445328471;
+  int get rustContentHash => -1124852573;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,27 +81,27 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<GomokuSession> crateApiGomokuSessionNew();
+  Future<GameSession> crateApiGameSessionNew({required String game});
 
-  Future<Snapshot?> crateApiGomokuSessionPlayAi({
-    required GomokuSession that,
+  Future<Snapshot?> crateApiGameSessionPlayAi({
+    required GameSession that,
     required Difficulty difficulty,
   });
 
-  Future<Snapshot?> crateApiGomokuSessionPlayHuman({
-    required GomokuSession that,
+  Future<Snapshot?> crateApiGameSessionPlayHuman({
+    required GameSession that,
     required int m,
   });
 
-  Future<Snapshot> crateApiGomokuSessionReset({required GomokuSession that});
+  Future<Snapshot> crateApiGameSessionReset({required GameSession that});
 
-  Future<Snapshot> crateApiGomokuSessionRestore({
-    required GomokuSession that,
+  Future<Snapshot> crateApiGameSessionRestore({
+    required GameSession that,
     required List<int> board,
     required int toMove,
   });
 
-  Future<Snapshot> crateApiGomokuSessionSnapshot({required GomokuSession that});
+  Future<Snapshot> crateApiGameSessionSnapshot({required GameSession that});
 
   Future<Uint32List> crateApiNetGameConnectedPeers({required NetGame that});
 
@@ -170,13 +170,12 @@ abstract class RustLibApi extends BaseApi {
   Future<List<String>> crateApiGameList();
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_GomokuSession;
+  get rust_arc_increment_strong_count_GameSession;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_GomokuSession;
+  get rust_arc_decrement_strong_count_GameSession;
 
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_GomokuSessionPtr;
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_GameSessionPtr;
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_NetGame;
 
@@ -194,11 +193,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<GomokuSession> crateApiGomokuSessionNew() {
+  Future<GameSession> crateApiGameSessionNew({required String game}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(game, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -208,29 +208,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession,
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionNewConstMeta,
-        argValues: [],
+        constMeta: kCrateApiGameSessionNewConstMeta,
+        argValues: [game],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionNewConstMeta =>
-      const TaskConstMeta(debugName: "GomokuSession_new", argNames: []);
+  TaskConstMeta get kCrateApiGameSessionNewConstMeta =>
+      const TaskConstMeta(debugName: "GameSession_new", argNames: ["game"]);
 
   @override
-  Future<Snapshot?> crateApiGomokuSessionPlayAi({
-    required GomokuSession that,
+  Future<Snapshot?> crateApiGameSessionPlayAi({
+    required GameSession that,
     required Difficulty difficulty,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
             that,
             serializer,
           );
@@ -246,29 +246,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_snapshot,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionPlayAiConstMeta,
+        constMeta: kCrateApiGameSessionPlayAiConstMeta,
         argValues: [that, difficulty],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionPlayAiConstMeta =>
-      const TaskConstMeta(
-        debugName: "GomokuSession_play_ai",
-        argNames: ["that", "difficulty"],
-      );
+  TaskConstMeta get kCrateApiGameSessionPlayAiConstMeta => const TaskConstMeta(
+    debugName: "GameSession_play_ai",
+    argNames: ["that", "difficulty"],
+  );
 
   @override
-  Future<Snapshot?> crateApiGomokuSessionPlayHuman({
-    required GomokuSession that,
+  Future<Snapshot?> crateApiGameSessionPlayHuman({
+    required GameSession that,
     required int m,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
             that,
             serializer,
           );
@@ -284,26 +283,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_snapshot,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionPlayHumanConstMeta,
+        constMeta: kCrateApiGameSessionPlayHumanConstMeta,
         argValues: [that, m],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionPlayHumanConstMeta =>
+  TaskConstMeta get kCrateApiGameSessionPlayHumanConstMeta =>
       const TaskConstMeta(
-        debugName: "GomokuSession_play_human",
+        debugName: "GameSession_play_human",
         argNames: ["that", "m"],
       );
 
   @override
-  Future<Snapshot> crateApiGomokuSessionReset({required GomokuSession that}) {
+  Future<Snapshot> crateApiGameSessionReset({required GameSession that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
             that,
             serializer,
           );
@@ -318,19 +317,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_snapshot,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionResetConstMeta,
+        constMeta: kCrateApiGameSessionResetConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionResetConstMeta =>
-      const TaskConstMeta(debugName: "GomokuSession_reset", argNames: ["that"]);
+  TaskConstMeta get kCrateApiGameSessionResetConstMeta =>
+      const TaskConstMeta(debugName: "GameSession_reset", argNames: ["that"]);
 
   @override
-  Future<Snapshot> crateApiGomokuSessionRestore({
-    required GomokuSession that,
+  Future<Snapshot> crateApiGameSessionRestore({
+    required GameSession that,
     required List<int> board,
     required int toMove,
   }) {
@@ -338,7 +337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
             that,
             serializer,
           );
@@ -355,28 +354,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_snapshot,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionRestoreConstMeta,
+        constMeta: kCrateApiGameSessionRestoreConstMeta,
         argValues: [that, board, toMove],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionRestoreConstMeta =>
-      const TaskConstMeta(
-        debugName: "GomokuSession_restore",
-        argNames: ["that", "board", "toMove"],
-      );
+  TaskConstMeta get kCrateApiGameSessionRestoreConstMeta => const TaskConstMeta(
+    debugName: "GameSession_restore",
+    argNames: ["that", "board", "toMove"],
+  );
 
   @override
-  Future<Snapshot> crateApiGomokuSessionSnapshot({
-    required GomokuSession that,
-  }) {
+  Future<Snapshot> crateApiGameSessionSnapshot({required GameSession that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
             that,
             serializer,
           );
@@ -391,16 +387,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_snapshot,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiGomokuSessionSnapshotConstMeta,
+        constMeta: kCrateApiGameSessionSnapshotConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGomokuSessionSnapshotConstMeta =>
+  TaskConstMeta get kCrateApiGameSessionSnapshotConstMeta =>
       const TaskConstMeta(
-        debugName: "GomokuSession_snapshot",
+        debugName: "GameSession_snapshot",
         argNames: ["that"],
       );
 
@@ -1186,12 +1182,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "game_list", argNames: []);
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_GomokuSession => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession;
+  get rust_arc_increment_strong_count_GameSession => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_GomokuSession => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession;
+  get rust_arc_decrement_strong_count_GameSession => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_NetGame => wire
@@ -1202,12 +1198,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNetGame;
 
   @protected
-  GomokuSession
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return GameSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1220,21 +1216,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  GomokuSession
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return GameSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
-  GomokuSession
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return GameSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1247,12 +1243,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  GomokuSession
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return GameSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1385,15 +1381,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Snapshot dco_decode_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return Snapshot(
       board: dco_decode_list_prim_u_8_strict(arr[0]),
       size: dco_decode_u_32(arr[1]),
-      toMove: dco_decode_u_8(arr[2]),
-      history: dco_decode_list_prim_u_32_strict(arr[3]),
-      outcome: dco_decode_opt_String(arr[4]),
-      hash: dco_decode_u_64(arr[5]),
+      height: dco_decode_u_32(arr[2]),
+      colMode: dco_decode_bool(arr[3]),
+      toMove: dco_decode_u_8(arr[4]),
+      history: dco_decode_list_prim_u_32_strict(arr[5]),
+      outcome: dco_decode_opt_String(arr[6]),
+      hash: dco_decode_u_64(arr[7]),
     );
   }
 
@@ -1434,12 +1432,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  GomokuSession
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalSseDecode(
+    return GameSessionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1458,24 +1456,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  GomokuSession
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalSseDecode(
+    return GameSessionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
   }
 
   @protected
-  GomokuSession
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalSseDecode(
+    return GameSessionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1494,12 +1492,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  GomokuSession
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+  GameSession
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return GomokuSessionImpl.frbInternalSseDecode(
+    return GameSessionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1679,6 +1677,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_board = sse_decode_list_prim_u_8_strict(deserializer);
     var var_size = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_colMode = sse_decode_bool(deserializer);
     var var_toMove = sse_decode_u_8(deserializer);
     var var_history = sse_decode_list_prim_u_32_strict(deserializer);
     var var_outcome = sse_decode_opt_String(deserializer);
@@ -1686,6 +1686,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return Snapshot(
       board: var_board,
       size: var_size,
+      height: var_height,
+      colMode: var_colMode,
       toMove: var_toMove,
       history: var_history,
       outcome: var_outcome,
@@ -1730,13 +1732,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
-    GomokuSession self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
+    GameSession self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as GomokuSessionImpl).frbInternalSseEncode(move: true),
+      (self as GameSessionImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
@@ -1756,26 +1758,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
-    GomokuSession self,
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
+    GameSession self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as GomokuSessionImpl).frbInternalSseEncode(move: false),
+      (self as GameSessionImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
-    GomokuSession self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
+    GameSession self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as GomokuSessionImpl).frbInternalSseEncode(move: false),
+      (self as GameSessionImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -1795,13 +1797,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
-    GomokuSession self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
+    GameSession self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as GomokuSessionImpl).frbInternalSseEncode(move: null),
+      (self as GameSessionImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -1974,6 +1976,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.board, serializer);
     sse_encode_u_32(self.size, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_bool(self.colMode, serializer);
     sse_encode_u_8(self.toMove, serializer);
     sse_encode_list_prim_u_32_strict(self.history, serializer);
     sse_encode_opt_String(self.outcome, serializer);
@@ -2017,22 +2021,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 }
 
 @sealed
-class GomokuSessionImpl extends RustOpaque implements GomokuSession {
+class GameSessionImpl extends RustOpaque implements GameSession {
   // Not to be used by end users
-  GomokuSessionImpl.frbInternalDcoDecode(List<dynamic> wire)
+  GameSessionImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
-  GomokuSessionImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+  GameSessionImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
     : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
 
   static final _kStaticData = RustArcStaticData(
     rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_GomokuSession,
+        RustLib.instance.api.rust_arc_increment_strong_count_GameSession,
     rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_GomokuSession,
+        RustLib.instance.api.rust_arc_decrement_strong_count_GameSession,
     rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_GomokuSessionPtr,
+        RustLib.instance.api.rust_arc_decrement_strong_count_GameSessionPtr,
   );
 
   /// Computes and applies the AI move for the current side to move.
@@ -2043,27 +2047,27 @@ class GomokuSessionImpl extends RustOpaque implements GomokuSession {
   Future<Snapshot?> playAi({required Difficulty difficulty}) => RustLib
       .instance
       .api
-      .crateApiGomokuSessionPlayAi(that: this, difficulty: difficulty);
+      .crateApiGameSessionPlayAi(that: this, difficulty: difficulty);
 
   /// Applies a human move. Returns the new snapshot, or `None` if illegal
   /// or the game is already over.
   Future<Snapshot?> playHuman({required int m}) =>
-      RustLib.instance.api.crateApiGomokuSessionPlayHuman(that: this, m: m);
+      RustLib.instance.api.crateApiGameSessionPlayHuman(that: this, m: m);
 
   Future<Snapshot> reset() =>
-      RustLib.instance.api.crateApiGomokuSessionReset(that: this);
+      RustLib.instance.api.crateApiGameSessionReset(that: this);
 
   /// Restores the position from a snapshot (resync after reconnect or
   /// desync detection). History is kept for the replay log.
   Future<Snapshot> restore({required List<int> board, required int toMove}) =>
-      RustLib.instance.api.crateApiGomokuSessionRestore(
+      RustLib.instance.api.crateApiGameSessionRestore(
         that: this,
         board: board,
         toMove: toMove,
       );
 
   Future<Snapshot> snapshot() =>
-      RustLib.instance.api.crateApiGomokuSessionSnapshot(that: this);
+      RustLib.instance.api.crateApiGameSessionSnapshot(that: this);
 }
 
 @sealed

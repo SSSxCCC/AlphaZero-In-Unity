@@ -22,6 +22,8 @@ class FakeBoardSession implements BoardSession {
   Future<Snapshot> snapshot() async => Snapshot(
         board: Uint8List.fromList(board),
         size: size,
+        height: size,
+        colMode: false,
         toMove: toMove,
         history: Uint32List(0),
         outcome: outcome,

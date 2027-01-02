@@ -35,6 +35,15 @@ pub enum Outcome {
 /// The contract every board game must fulfill.
 pub trait Game: Send + Sync {
     fn name(&self) -> &'static str;
+    /// Board width in cells.
+    fn width(&self) -> usize;
+    /// Board height in cells.
+    fn height(&self) -> usize;
+    /// True when moves are column indices (gravity games like Connect4);
+    /// false means cell indices row-major `r * width + c`.
+    fn column_moves(&self) -> bool {
+        false
+    }
     fn initial(&self) -> GameState;
     /// `None` while the game is ongoing.
     fn is_terminal(&self, s: &GameState) -> Option<Outcome>;

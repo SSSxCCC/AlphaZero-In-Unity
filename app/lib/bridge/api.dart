@@ -9,6 +9,8 @@ import 'net/room.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `build_game`, `normalize_state`
+
 /// Registered games (for the future game-select screen).
 Future<List<String>> gameList() => RustLib.instance.api.crateApiGameList();
 
@@ -16,11 +18,11 @@ Future<List<String>> gameList() => RustLib.instance.api.crateApiGameList();
 Future<Difficulty> defaultDifficulty() =>
     RustLib.instance.api.crateApiDefaultDifficulty();
 
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>
-abstract class GomokuSession implements RustOpaqueInterface {
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>
+abstract class GameSession implements RustOpaqueInterface {
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
-  static Future<GomokuSession> newInstance() =>
-      RustLib.instance.api.crateApiGomokuSessionNew();
+  static Future<GameSession> newInstance({required String game}) =>
+      RustLib.instance.api.crateApiGameSessionNew(game: game);
 
   /// Computes and applies the AI move for the current side to move.
   /// Returns `None` if the game is over.
@@ -123,7 +125,15 @@ abstract class NetGame implements RustOpaqueInterface {
 /// Serializable view of a game state for the UI.
 class Snapshot {
   final Uint8List board;
+
+  /// Board width in cells.
   final int size;
+
+  /// Board height in cells (differs from width for gravity games).
+  final int height;
+
+  /// True when moves are column indices (gravity games).
+  final bool colMode;
   final int toMove;
   final Uint32List history;
 
@@ -134,6 +144,8 @@ class Snapshot {
   const Snapshot({
     required this.board,
     required this.size,
+    required this.height,
+    required this.colMode,
     required this.toMove,
     required this.history,
     this.outcome,
@@ -144,6 +156,8 @@ class Snapshot {
   int get hashCode =>
       board.hashCode ^
       size.hashCode ^
+      height.hashCode ^
+      colMode.hashCode ^
       toMove.hashCode ^
       history.hashCode ^
       outcome.hashCode ^
@@ -156,6 +170,8 @@ class Snapshot {
           runtimeType == other.runtimeType &&
           board == other.board &&
           size == other.size &&
+          height == other.height &&
+          colMode == other.colMode &&
           toMove == other.toMove &&
           history == other.history &&
           outcome == other.outcome &&

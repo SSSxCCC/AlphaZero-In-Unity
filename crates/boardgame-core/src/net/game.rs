@@ -7,13 +7,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::api::{GomokuSession, Snapshot};
+use crate::api::{GameSession, Snapshot};
 use crate::net::room::{
     EV_DESYNC, EV_GAME_START, EV_REMOTE_MOVE, EV_SNAPSHOT, HostInfo, NetEvent, RoomClient,
 };
 
 struct Core {
-    session: GomokuSession,
+    session: GameSession,
     started: bool,
 }
 
@@ -25,10 +25,10 @@ pub struct NetGameCore {
 
 impl NetGameCore {
     pub fn new(my_peer_id: u32, my_name: String, game: String) -> Self {
-        let room = RoomClient::new(my_peer_id, my_name, game);
+        let room = RoomClient::new(my_peer_id, my_name, game.clone());
         let me = Self {
             core: Arc::new(Mutex::new(Core {
-                session: GomokuSession::new(),
+                session: GameSession::new(game),
                 started: false,
             })),
             room,

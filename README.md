@@ -62,12 +62,14 @@ Windows + Android 一等支持；静止画面天然省电。
 ## 已实现
 
 - `Game` trait：合法走法 / 落子 / 终局判定 / 局面哈希（回放一致性契约）
-- 五子棋规则 + 线窗启发评估器
+- 五子棋 / 四子棋（重力落子）/ 黑白棋（翻转+pass）规则 + 启发评估器
+- 泛化会话 `GameSession`：按棋类名分发规则与评估器，人机/联机共用
 - 通用 PUCT MCTS（随机 rollout 版，节点结构为后续接入神经网络预留）
 - Negamax + alpha-beta 引擎（第一档棋 / 低难度 AI）
 - **AI 难度分级**：简单/普通/困难/专家（候选点搜索 + 深度分级）
 - **flutter_rust_bridge 接线**：Flutter UI 只调 Rust 核心（规则 + AI），零规则重复实现
-- **五子棋完整可玩（Windows）**：人机对弈、难度选择、重新开局；已构建验证
+- **三种棋完整可玩**：五子棋/四子棋/黑白棋，人机对弈（四档难度）+ 局域网联机；
+  棋盘 UI 支持任意长宽比与列落子（重力）映射
 - **Android 构建打通**：cargo-ndk 交叉编译 arm64-v8a / x86_64 的 `libboardgame_core.so`，
   `flutter build apk --release` 产出可直接安装
 - **模拟器低显存调试**：`scripts/run-emulator.ps1` 默认以 SwiftShader 软件渲染 + 可见窗口启动
@@ -80,7 +82,7 @@ Windows + Android 一等支持；静止画面天然省电。
   协议、选举与恢复细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
-- 测试：Rust 38 项 + Flutter 10 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
+- 测试：Rust 52 项 + Flutter 10 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
 
 ## AI 算法路线
 

@@ -23,7 +23,18 @@ class RoomPage extends StatefulWidget {
   State<RoomPage> createState() => _RoomPageState();
 }
 
-String _gameLabel(String g) => g == 'gomoku' ? '五子棋' : g;
+String _gameLabel(String g) {
+  switch (g) {
+    case 'gomoku':
+      return '五子棋';
+    case 'connect4':
+      return '四子棋';
+    case 'reversi':
+      return '黑白棋';
+    default:
+      return g;
+  }
+}
 
 class _RoomPageState extends State<RoomPage> {
   final int _myPeerId = Random().nextInt(0x7fffffff);

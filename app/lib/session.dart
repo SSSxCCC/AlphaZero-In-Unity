@@ -18,7 +18,7 @@ abstract class BoardSession {
 class RustBoardSession implements BoardSession {
   RustBoardSession(this._session);
 
-  final GomokuSession _session;
+  final GameSession _session;
 
   @override
   Future<Snapshot> snapshot() => _session.snapshot();
@@ -38,6 +38,6 @@ class RustBoardSession implements BoardSession {
       _session.restore(board: board, toMove: toMove);
 }
 
-/// Creates the real session (Rust core over FFI).
-Future<BoardSession> defaultSession() async =>
-    RustBoardSession(await GomokuSession.newInstance());
+/// Creates the real session (Rust core over FFI) for the given game.
+Future<BoardSession> defaultSession({String game = 'gomoku'}) async =>
+    RustBoardSession(await GameSession.newInstance(game: game));

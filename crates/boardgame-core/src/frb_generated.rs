@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1445328471;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1124852573;
 
 // Section: executor
 
@@ -48,7 +48,7 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
-fn wire__crate__api__GomokuSession_new_impl(
+fn wire__crate__api__GameSession_new_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -56,7 +56,7 @@ fn wire__crate__api__GomokuSession_new_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_new",
+            debug_name: "GameSession_new",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -70,17 +70,18 @@ fn wire__crate__api__GomokuSession_new_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_game = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(crate::api::GomokuSession::new())?;
+                    let output_ok = Ok::<_, ()>(crate::api::GameSession::new(api_game))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
         },
     )
 }
-fn wire__crate__api__GomokuSession_play_ai_impl(
+fn wire__crate__api__GameSession_play_ai_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -88,7 +89,7 @@ fn wire__crate__api__GomokuSession_play_ai_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_play_ai",
+            debug_name: "GameSession_play_ai",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -103,7 +104,7 @@ fn wire__crate__api__GomokuSession_play_ai_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
             >>::sse_decode(&mut deserializer);
             let api_difficulty = <crate::ai::Difficulty>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -128,11 +129,8 @@ fn wire__crate__api__GomokuSession_play_ai_impl(
                         }
                         let mut api_that_guard = api_that_guard.unwrap();
                         let output_ok = Ok::<_, ()>(
-                            crate::api::GomokuSession::play_ai(
-                                &mut *api_that_guard,
-                                api_difficulty,
-                            )
-                            .await,
+                            crate::api::GameSession::play_ai(&mut *api_that_guard, api_difficulty)
+                                .await,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })()
@@ -142,7 +140,7 @@ fn wire__crate__api__GomokuSession_play_ai_impl(
         },
     )
 }
-fn wire__crate__api__GomokuSession_play_human_impl(
+fn wire__crate__api__GameSession_play_human_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -150,7 +148,7 @@ fn wire__crate__api__GomokuSession_play_human_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_play_human",
+            debug_name: "GameSession_play_human",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -165,7 +163,7 @@ fn wire__crate__api__GomokuSession_play_human_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
             >>::sse_decode(&mut deserializer);
             let api_m = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -185,7 +183,7 @@ fn wire__crate__api__GomokuSession_play_human_impl(
                         }
                     }
                     let mut api_that_guard = api_that_guard.unwrap();
-                    let output_ok = Ok::<_, ()>(crate::api::GomokuSession::play_human(
+                    let output_ok = Ok::<_, ()>(crate::api::GameSession::play_human(
                         &mut *api_that_guard,
                         api_m,
                     ))?;
@@ -195,7 +193,7 @@ fn wire__crate__api__GomokuSession_play_human_impl(
         },
     )
 }
-fn wire__crate__api__GomokuSession_reset_impl(
+fn wire__crate__api__GameSession_reset_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -203,7 +201,7 @@ fn wire__crate__api__GomokuSession_reset_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_reset",
+            debug_name: "GameSession_reset",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -218,7 +216,7 @@ fn wire__crate__api__GomokuSession_reset_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -238,14 +236,14 @@ fn wire__crate__api__GomokuSession_reset_impl(
                     }
                     let mut api_that_guard = api_that_guard.unwrap();
                     let output_ok =
-                        Ok::<_, ()>(crate::api::GomokuSession::reset(&mut *api_that_guard))?;
+                        Ok::<_, ()>(crate::api::GameSession::reset(&mut *api_that_guard))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
         },
     )
 }
-fn wire__crate__api__GomokuSession_restore_impl(
+fn wire__crate__api__GameSession_restore_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -253,7 +251,7 @@ fn wire__crate__api__GomokuSession_restore_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_restore",
+            debug_name: "GameSession_restore",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -268,7 +266,7 @@ fn wire__crate__api__GomokuSession_restore_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
             >>::sse_decode(&mut deserializer);
             let api_board = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_to_move = <u8>::sse_decode(&mut deserializer);
@@ -289,7 +287,7 @@ fn wire__crate__api__GomokuSession_restore_impl(
                         }
                     }
                     let mut api_that_guard = api_that_guard.unwrap();
-                    let output_ok = Ok::<_, ()>(crate::api::GomokuSession::restore(
+                    let output_ok = Ok::<_, ()>(crate::api::GameSession::restore(
                         &mut *api_that_guard,
                         api_board,
                         api_to_move,
@@ -300,7 +298,7 @@ fn wire__crate__api__GomokuSession_restore_impl(
         },
     )
 }
-fn wire__crate__api__GomokuSession_snapshot_impl(
+fn wire__crate__api__GameSession_snapshot_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -308,7 +306,7 @@ fn wire__crate__api__GomokuSession_snapshot_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "GomokuSession_snapshot",
+            debug_name: "GameSession_snapshot",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -323,7 +321,7 @@ fn wire__crate__api__GomokuSession_snapshot_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -343,7 +341,7 @@ fn wire__crate__api__GomokuSession_snapshot_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
-                        Ok::<_, ()>(crate::api::GomokuSession::snapshot(&*api_that_guard))?;
+                        Ok::<_, ()>(crate::api::GameSession::snapshot(&*api_that_guard))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1511,7 +1509,7 @@ fn wire__crate__api__game_list_impl(
 // Section: related_funcs
 
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
-    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NetGame>
@@ -1519,11 +1517,11 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
 
 // Section: dart2rust
 
-impl SseDecode for GomokuSession {
+impl SseDecode for GameSession {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
-            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>,
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -1540,7 +1538,7 @@ impl SseDecode for NetGame {
 }
 
 impl SseDecode
-    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1729,6 +1727,8 @@ impl SseDecode for crate::api::Snapshot {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_board = <Vec<u8>>::sse_decode(deserializer);
         let mut var_size = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_colMode = <bool>::sse_decode(deserializer);
         let mut var_toMove = <u8>::sse_decode(deserializer);
         let mut var_history = <Vec<u32>>::sse_decode(deserializer);
         let mut var_outcome = <Option<String>>::sse_decode(deserializer);
@@ -1736,6 +1736,8 @@ impl SseDecode for crate::api::Snapshot {
         return crate::api::Snapshot {
             board: var_board,
             size: var_size,
+            height: var_height,
+            col_mode: var_colMode,
             to_move: var_toMove,
             history: var_history,
             outcome: var_outcome,
@@ -1793,12 +1795,12 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__GomokuSession_new_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__GomokuSession_play_ai_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__GomokuSession_play_human_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__GomokuSession_reset_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__GomokuSession_restore_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__GomokuSession_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        1 => wire__crate__api__GameSession_new_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__GameSession_play_ai_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__GameSession_play_human_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__GameSession_reset_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__GameSession_restore_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__GameSession_snapshot_impl(port, ptr, rust_vec_len, data_len),
         7 => wire__crate__api__NetGame_connected_peers_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__NetGame_connected_to_host_impl(port, ptr, rust_vec_len, data_len),
         9 => wire__crate__api__NetGame_create_room_impl(port, ptr, rust_vec_len, data_len),
@@ -1842,16 +1844,16 @@ fn pde_ffi_dispatcher_sync_impl(
 // Section: rust2dart
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for FrbWrapper<GomokuSession> {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<GameSession> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
             .into_dart()
     }
 }
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<GomokuSession> {}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<GameSession> {}
 
-impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<GomokuSession>> for GomokuSession {
-    fn into_into_dart(self) -> FrbWrapper<GomokuSession> {
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<GameSession>> for GameSession {
+    fn into_into_dart(self) -> FrbWrapper<GameSession> {
         self.into()
     }
 }
@@ -1936,6 +1938,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::Snapshot {
         [
             self.board.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.col_mode.into_into_dart().into_dart(),
             self.to_move.into_into_dart().into_dart(),
             self.history.into_into_dart().into_dart(),
             self.outcome.into_into_dart().into_dart(),
@@ -1951,10 +1955,10 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::Snapshot> for crate::api::Sna
     }
 }
 
-impl SseEncode for GomokuSession {
+impl SseEncode for GameSession {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
     }
 }
 
@@ -1966,7 +1970,7 @@ impl SseEncode for NetGame {
 }
 
 impl SseEncode
-    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2131,6 +2135,8 @@ impl SseEncode for crate::api::Snapshot {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.board, serializer);
         <u32>::sse_encode(self.size, serializer);
+        <u32>::sse_encode(self.height, serializer);
+        <bool>::sse_encode(self.col_mode, serializer);
         <u8>::sse_encode(self.to_move, serializer);
         <Vec<u32>>::sse_encode(self.history, serializer);
         <Option<String>>::sse_encode(self.outcome, serializer);
@@ -2201,17 +2207,17 @@ mod io {
     flutter_rust_bridge::frb_generated_boilerplate_io!();
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn frbgen_boardgame_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+    pub extern "C" fn frbgen_boardgame_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
         ptr: *const std::ffi::c_void,
     ) {
-        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>::increment_strong_count(ptr as _);
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>::increment_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn frbgen_boardgame_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+    pub extern "C" fn frbgen_boardgame_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
         ptr: *const std::ffi::c_void,
     ) {
-        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>::decrement_strong_count(ptr as _);
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>::decrement_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
@@ -2254,17 +2260,17 @@ mod web {
     flutter_rust_bridge::frb_generated_boilerplate_web!();
 
     #[wasm_bindgen]
-    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
         ptr: *const std::ffi::c_void,
     ) {
-        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>::increment_strong_count(ptr as _);
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>::increment_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]
-    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGomokuSession(
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameSession(
         ptr: *const std::ffi::c_void,
     ) {
-        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GomokuSession>>::decrement_strong_count(ptr as _);
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

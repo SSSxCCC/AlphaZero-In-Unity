@@ -168,6 +168,90 @@ pub fn gomoku_ai_move(
     best
 }
 
+/// Generic negamax over any [`Game`] with a pluggable evaluator (no move
+/// ordering: new games keep branching small).
+fn negamax_dyn(
+    g: &dyn Game,
+    eval: &dyn Evaluator,
+    s: &GameState,
+    depth: i32,
+    mut alpha: f32,
+    beta: f32,
+) -> f32 {
+    if let Some(outcome) = g.is_terminal(s) {
+        return match outcome {
+            Outcome::Win(w) if w == s.to_move => 10_000.0 + depth as f32,
+            Outcome::Win(_) => -(10_000.0 + depth as f32),
+            Outcome::Draw => 0.0,
+        };
+    }
+    if depth <= 0 {
+        return eval.evaluate(s, s.to_move);
+    }
+    let mut best = f32::NEG_INFINITY;
+    for m in g.legal_moves(s) {
+        let child = g.apply(s, m);
+        let v = -negamax_dyn(g, eval, &child, depth - 1, -beta, -alpha);
+        if v > best {
+            best = v;
+        }
+        if best > alpha {
+            alpha = best;
+        }
+        if alpha >= beta {
+            break;
+        }
+    }
+    best
+}
+
+/// Generic AI move for any registered game: immediate-win shortcut, Easy
+/// randomness, then a root search over legal moves.
+pub fn search_move(
+    g: &dyn Game,
+    eval: &dyn Evaluator,
+    s: &GameState,
+    difficulty: Difficulty,
+    seed: u64,
+) -> Option<u32> {
+    let candidates = g.legal_moves(s);
+    if candidates.is_empty() {
+        return None;
+    }
+    if candidates.len() == 1 {
+        return Some(candidates[0]);
+    }
+    let me = s.to_move;
+    for &m in &candidates {
+        if matches!(g.is_terminal(&g.apply(s, m)), Some(Outcome::Win(w)) if w == me) {
+            return Some(m);
+        }
+    }
+    if difficulty == Difficulty::Easy {
+        let mut rng = StdRng::seed_from_u64(seed);
+        if rng.random_range(0..4u32) != 0 {
+            let idx = rng.random_range(0..candidates.len());
+            return Some(candidates[idx]);
+        }
+    }
+    let depth = difficulty.depth();
+    let mut best: Option<u32> = None;
+    let mut best_v = f32::NEG_INFINITY;
+    let mut alpha = f32::NEG_INFINITY;
+    for m in candidates {
+        let child = g.apply(s, m);
+        let v = -negamax_dyn(g, eval, &child, depth - 1, f32::NEG_INFINITY, -alpha);
+        if v > best_v {
+            best_v = v;
+            best = Some(m);
+        }
+        if v > alpha {
+            alpha = v;
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,6 +362,57 @@ mod tests {
                 "{d:?}: must block an end, got {m}"
             );
         }
+    }
+
+    #[test]
+    fn connect4_ai_takes_immediate_win() {
+        use crate::games::connect4::{Connect4, Connect4Evaluator};
+        let g = Connect4::standard();
+        // Player 2 owns column 2 rows 3..5; completing row 2 wins.
+        let mut board = vec![EMPTY; 42];
+        for r in [3usize, 4, 5] {
+            board[g.cell(r, 2)] = 2;
+        }
+        board[g.cell(0, 0)] = 1;
+        let s = GameState {
+            board,
+            to_move: 2,
+            history: vec![],
+        };
+        let eval = Connect4Evaluator { game: g.clone() };
+        for d in [
+            Difficulty::Normal,
+            Difficulty::Hard,
+            Difficulty::Expert,
+        ] {
+            let m = search_move(&g, &eval, &s, d, 1).expect("move");
+            assert_eq!(m, 2, "{d:?}: must complete the column");
+            assert!(matches!(
+                g.is_terminal(&g.apply(&s, m)),
+                Some(Outcome::Win(2))
+            ));
+        }
+    }
+
+    #[test]
+    fn reversi_ai_legal_and_deterministic() {
+        use crate::games::reversi::{Reversi, ReversiEvaluator};
+        let g = Reversi::standard();
+        let s = g.initial();
+        let eval = ReversiEvaluator { game: g.clone() };
+        let legal = g.legal_moves(&s);
+        for d in [
+            Difficulty::Easy,
+            Difficulty::Normal,
+            Difficulty::Hard,
+            Difficulty::Expert,
+        ] {
+            let m = search_move(&g, &eval, &s, d, 9).expect("move");
+            assert!(legal.contains(&m), "{d:?}: illegal move {m}");
+        }
+        let a = search_move(&g, &eval, &s, Difficulty::Hard, 5);
+        let b = search_move(&g, &eval, &s, Difficulty::Hard, 5);
+        assert_eq!(a, b);
     }
 
     #[test]

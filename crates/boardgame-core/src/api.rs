@@ -6,6 +6,7 @@
 use flutter_rust_bridge::frb;
 
 use crate::ai::{self, Difficulty};
+use crate::alphabeta::Evaluator;
 use crate::game::{Game, GameState, Outcome};
 use crate::games::gomoku::Gomoku;
 use crate::net::game::NetGameCore;
@@ -16,7 +17,12 @@ pub use crate::net::room::{HostInfo, NetEvent, RoomClient};
 #[frb]
 pub struct Snapshot {
     pub board: Vec<u8>,
+    /// Board width in cells.
     pub size: u32,
+    /// Board height in cells (differs from width for gravity games).
+    pub height: u32,
+    /// True when moves are column indices (gravity games).
+    pub col_mode: bool,
     pub to_move: u8,
     pub history: Vec<u32>,
     /// `None` while ongoing; `"win:<player>"` or `"draw"` when finished.
@@ -24,20 +30,53 @@ pub struct Snapshot {
     pub hash: u64,
 }
 
-/// One playable Gomoku session shared by human and AI.
+/// Builds the (rules, evaluator) pair for a registered game name.
+fn build_game(name: &str) -> (Box<dyn Game>, Box<dyn Evaluator>) {
+    match name {
+        "connect4" => {
+            let g = crate::games::connect4::Connect4::standard();
+            let e = crate::games::connect4::Connect4Evaluator { game: g.clone() };
+            (Box::new(g), Box::new(e))
+        }
+        "reversi" => {
+            let g = crate::games::reversi::Reversi::standard();
+            let e = crate::games::reversi::ReversiEvaluator { game: g.clone() };
+            (Box::new(g), Box::new(e))
+        }
+        _ => {
+            let g = Gomoku::standard();
+            let e = crate::games::gomoku::GomokuEvaluator { game: g.clone() };
+            (Box::new(g), Box::new(e))
+        }
+    }
+}
+
+/// Resolve passes for games that have them (reversi); clone otherwise.
+/// Callers must normalize before reading `to_move`, applying or snapshotting.
+fn normalize_state(game: &dyn Game, s: &GameState) -> GameState {
+    if game.name() == "reversi" {
+        crate::games::reversi::Reversi::standard().normalize(s)
+    } else {
+        s.clone()
+    }
+}
+
+/// One playable session for any registered game, shared by human and AI.
 #[frb(opaque)]
-pub struct GomokuSession {
-    game: Gomoku,
+pub struct GameSession {
+    game: Box<dyn Game>,
+    eval: Box<dyn Evaluator>,
     state: GameState,
     seed: u64,
 }
 
-impl GomokuSession {
-    pub fn new() -> Self {
-        let game = Gomoku::standard();
-        let state = game.initial();
+impl GameSession {
+    pub fn new(game: String) -> Self {
+        let (g, e) = build_game(&game);
+        let state = g.initial();
         Self {
-            game,
+            game: g,
+            eval: e,
             state,
             seed: 0x5eed,
         }
@@ -50,24 +89,28 @@ impl GomokuSession {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let outcome = match self.game.is_terminal(&self.state) {
+        let s = normalize_state(self.game.as_ref(), &self.state);
+        let outcome = match self.game.is_terminal(&s) {
             Some(Outcome::Win(w)) => Some(format!("win:{w}")),
             Some(Outcome::Draw) => Some("draw".to_string()),
             None => None,
         };
         Snapshot {
-            board: self.state.board.clone(),
-            size: self.game.size as u32,
-            to_move: self.state.to_move,
-            history: self.state.history.clone(),
+            board: s.board.clone(),
+            size: self.game.width() as u32,
+            height: self.game.height() as u32,
+            col_mode: self.game.column_moves(),
+            to_move: s.to_move,
+            history: s.history.clone(),
             outcome,
-            hash: self.game.hash(&self.state),
+            hash: self.game.hash(&s),
         }
     }
 
     /// Applies a human move. Returns the new snapshot, or `None` if illegal
     /// or the game is already over.
     pub fn play_human(&mut self, m: u32) -> Option<Snapshot> {
+        self.state = normalize_state(self.game.as_ref(), &self.state);
         if self.game.is_terminal(&self.state).is_some() {
             return None;
         }
@@ -84,6 +127,7 @@ impl GomokuSession {
     /// Async on purpose: the search runs on a frb worker thread so the UI
     /// isolate is never blocked, even for deep (Expert) searches.
     pub async fn play_ai(&mut self, difficulty: Difficulty) -> Option<Snapshot> {
+        self.state = normalize_state(self.game.as_ref(), &self.state);
         if self.game.is_terminal(&self.state).is_some() {
             return None;
         }
@@ -91,7 +135,11 @@ impl GomokuSession {
             .seed
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        let m = ai::gomoku_ai_move(&self.game, &self.state, difficulty, self.seed)?;
+        let m = if self.game.name() == "gomoku" {
+            ai::gomoku_ai_move(&Gomoku::standard(), &self.state, difficulty, self.seed)?
+        } else {
+            ai::search_move(self.game.as_ref(), self.eval.as_ref(), &self.state, difficulty, self.seed)?
+        };
         self.state = self.game.apply(&self.state, m);
         Some(self.snapshot())
     }
@@ -232,7 +280,11 @@ impl NetGame {
 /// Registered games (for the future game-select screen).
 #[frb]
 pub fn game_list() -> Vec<String> {
-    vec!["gomoku".to_string()]
+    vec![
+        "gomoku".to_string(),
+        "connect4".to_string(),
+        "reversi".to_string(),
+    ]
 }
 
 /// Default difficulty for new sessions.

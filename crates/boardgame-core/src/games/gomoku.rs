@@ -67,6 +67,14 @@ impl Game for Gomoku {
         "gomoku"
     }
 
+    fn width(&self) -> usize {
+        self.size
+    }
+
+    fn height(&self) -> usize {
+        self.size
+    }
+
     fn initial(&self) -> GameState {
         GameState::new(vec![EMPTY; self.size * self.size], 1)
     }
