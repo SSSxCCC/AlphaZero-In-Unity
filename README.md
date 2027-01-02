@@ -4,41 +4,14 @@
 
 开发环境踩坑与调试经验见 [`docs/PITFALLS.md`](docs/PITFALLS.md)（换机/新会话先读它）。
 新增棋类按 [`docs/ADDING-A-GAME.md`](docs/ADDING-A-GAME.md) 实施（规则/AI/桥/UI/测试闭环）。
+整体架构与联机协议见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
 ## 断网恢复
 
-- 主机断线：客户端 TCP 链路断开后自动重连（每秒重试，直到主机重新出现）；
-  重连握手后主机回发快照，客户端自动 resync，界面显示"对方离线，重连中…"直到恢复。
-- 客户端断线：主机收到 `EV_PEER_LEFT`（"已加入"列表移除该玩家）；客户端恢复后
-  经主机中继快照重新同步。
-- 走子哈希不一致时触发快照 resync（`EV_DESYNC`），两端以主机状态为准重新对齐。
-- 主机离开后客户端可被提升为主机（host election），避免房间整体失效。
-- 晋升前提是此刻没有其他主机在广播：否则同机双客户端会各自成为主机、
-  双方都看不到加入列表（测试 `peer_not_promoted_while_host_announces`）。
-- 座位（黑/白）跟随人不跟随角色：创建者拿座位 1、客户端拿座位 2 并在
-  Welcome 中下发；晋升/降级/重进都不交换颜色，空出的座位可被原持有者或
-  新加入者复用（测试 `seats_stay_with_people_across_promotion`）。
-- 原主机回归时自动让位：被提升的客户端发现原主机再次广播后会重连回去并
-  降级为客户端（Welcome 即降级），两端重新接回原主机；测试
-  `host_return_demotes_promoted_client` 覆盖该路径。
-- 主机退出房间即停止广播：其他实例的发现列表约 4 秒内清空（TTL 过滤 4 秒、
-  后台清理 6 秒）；凭过期条目点「加入」不会无响应——连接失败后界面提示
-  「主机未响应（可能已离开或房间已关闭），自动重试中…」，主机回归即自动重连。
-- 客户端整个退出后重进重连：Welcome 后主机回快照 resync，双方棋盘对齐可继续下棋
-  （Rust 矩阵测试 `client_exit_and_rejoin_resumes_play`、`host_rejoin_resumes_play`
-  覆盖"客户端退出重进""主机掉线回归"两条路径）。
-- 重连竞态防护：同一客户端的重复连接（join 循环与健康检查竞态）不会因旧连接
-  关闭而误报离线（连接代际守卫，测试 `duplicate_client_connections_keep_link_up`）。
-- 人齐停广播：主机在房间满员且无人掉线时停止组播/广播与单播应答，第三方发现
-  列表内该房间消失；即使凭缓存地址直连也会被 `Refuse` 拒绝（界面提示主机未响应
-  并继续重试），曾连接过的 peer id 允许重新加入（测试
-  `full_room_refuses_strangers_and_hides_itself`）。
-- 固定 TCP 端口被占用时回落临时端口；同机 peer 可用 `host_tcp_port()` 获知实际
-  端口后按地址直连（测试覆盖）。
-- 终局同步：分胜负的最后一步连同权威终局状态广播，两端 outcome 与棋盘一致
-  （测试 `finished_game_outcome_reaches_both_peers`）；哈希不符触发
-  `EV_DESYNC` 并 resync（测试 `hash_mismatch_triggers_desync_and_resync`）。
-- 局中返回房间页后可用「返回对局」按钮回到棋局，棋盘状态保持不变。
+细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)「断网恢复」节。摘要：
+主机断线客户端每秒自动重连、握手后快照 resync；客户端断线主机经 `EV_PEER_LEFT`
+感知；走子哈希不符触发 `EV_DESYNC` 重同步；主机离开由最小 peer id 晋升、回归自动让位；
+座位跟随人；满员停广播并拒绝陌生人直连；终局与重进重连均有测试覆盖。
 
 ## 构建
 
@@ -106,30 +79,10 @@ Windows + Android 一等支持；静止画面天然省电。
   （`-gpu guest`），显存净增 ~0（RTX 3080 实测窗口/无头均 <12 MiB），对比宿主 GPU 渲染的 ~1 GiB；
   渲染转移到 CPU/内存（qemu 进程约 3 GiB 系统内存）。`-Headless` 去窗口纯 adb 调试
   （截图/注入/uiautomator 无头全可用）。显存紧张的机器上安卓调试优先用该脚本。
-- **局域网联机（逻辑全部在 Rust 层）**：主菜单 → 选棋 → 房间页；主机每秒组播广播
-  （239.255.0.1:45678，固定端口被占时自动回落到临时端口并带端口字段回包）；
-  列表点击加入；主机点"开始游戏"开局（按加入顺序分配座位 1/2）；TCP 星型拓扑转发走子；
-  哈希校验 + 快照重同步；断线自动重连；主机掉线后由最小 peer id 晋升为新主机。
-  房间页首屏即有「创建房间（主机）」按钮（早先版本它在页面底部，窗口矮时容易漏点，
-  造成"两个客户端互相发现不了"的观感）；客户端加入成功后房间页显示
-  「已连接主机，等待主机开始游戏…」（依据 `connected_to_host`，即 TCP 链路已建立），
-  掉线重连期间该指示消失并回落到发现列表/重连提示。
-  Dart 侧只轮询 `NetGame.drain()` 渲染状态，后续做无 UI 服务器可直接复用
-  `RoomClient`（`cargo run -p boardgame-core --bin net_server` 可无头验证）。
-  房间页另支持「按地址连接」（对目标 IP 单播探测 12×1s），组播被 AP 隔离时可用。
-  平台坑：Android release 清单必须声明 `INTERNET`（缺失时所有 socket 调用返回
-  EPERM；该权限只在 debug/profile 清单里自带，release 最易漏）。早期把模拟器
-  "客机↔宿主不通" 归因于 slirp NAT，实为同一 EPERM 所掩盖——补权限后模拟器
-  slirp 下组播发现/加入/对弈全部走通（真机同网段实测亦通过）。
-  主机 TCP 监听优先固定端口 45679（被占才回落临时端口），房间页"按地址连接"
-  走该端口的直连 TCP（`join_by_address`），NAT 后发现包丢失时仍可手动加入。
-  模拟器（slirp）当主机：guest 的公告被 slirp NAT 成宿主机 LAN IP，而主机 TCP
-  端口在 guest 里，同机客户机直连该 IP 必失败、报"主机未响应"；客户机现在直连
-  失败时回落 `127.0.0.1:同端口`，回环也失败时自动执行一次
-  `adb forward tcp:<port> tcp:<port>`（adb 路径自动探测：`ADB_PATH` /
-  `ANDROID_HOME` / `ANDROID_SDK_ROOT` / 默认 SDK 目录 / PATH；emulator 序列号优先；
-  每端口每进程仅一次），无需手动命令（实测模拟器主机 + Windows 客户机加入、
-  开局、双向走子全通）。
+- **局域网联机（逻辑全部在 Rust 层）**：组播/广播发现、列表加入、主机开局、
+  TCP 星型中继、哈希校验 + 快照重同步、断线自动重连、主机掉线迁移、座位跟随人；
+  房间页另支持「按地址连接」直连与模拟器 slirp 主机的回环回落（自动 adb forward）。
+  协议、选举与恢复细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
 - 测试：Rust 38 项 + Flutter 10 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
