@@ -104,6 +104,13 @@ cargo build -p boardgame-core
 - AI 单测（Rust）：各难度返回合法着法；同 seed 可复现。
 - 房间集成（Rust）：复用现有双客户端模板（见 `seats_stay_with_people_across_promotion`、
   `host_drop_promotes_peer`），换游戏名即可验证座位/晋升/重同步。
+- **参数化联机回归**：`net/game.rs` 的 desync/reset/endgame 三个测试按游戏名循环
+  （`hash_mismatch_triggers_desync_and_resync` 等）。新增棋类必须：
+  1. 在 `first_move`/`initial_nonempty`/`winning_moves` 三个辅助函数补该棋的
+     开局着法码、初始占位格（空盘为 `vec![]`）、终局着法序列；
+  2. 把该棋名加进三个 wrapper 测试的循环数组（peer id 互不重复）；
+  3. 游戏名必须是 `build_game` 的精确键——房间发现按游戏名过滤，且并发测试
+     同游戏名会互抢主机，发现后必须按 host peer id 挑选（模板已用 `find`）。
 - Dart widget 测试：用 `fake_session.dart` 注入快照渲染新棋盘，断言点击换算。
 - 无头冒烟：`cargo run --release -p boardgame-core --bin selfplay`（自对弈）、
   `cargo run -p boardgame-core --bin net_server`（无房间服务器）。

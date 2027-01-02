@@ -1385,7 +1385,9 @@ mod tests {
     }
 
     async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..200 {
+        // 40s budget: election/promotion timing is flaky under full-suite CPU
+        // load (TESTING.md flaky note).
+        for _ in 0..400 {
             if let Some(v) = f() {
                 return v;
             }

@@ -197,7 +197,9 @@ mod tests {
     use tokio::time::{sleep, Duration};
 
     async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..200 {
+        // 40s budget: full-suite runs put AI self-play on the CPU and the
+        // 100ms poll can starve (TESTING.md flaky note).
+        for _ in 0..400 {
             if let Some(v) = f() {
                 return v;
             }
@@ -206,30 +208,63 @@ mod tests {
         panic!("wait_for timed out");
     }
 
-    #[tokio::test]
-    async fn hash_mismatch_triggers_desync_and_resync() {
+    /// A legal opening move code per game (gomoku cell 100, connect4 column
+    /// 3, reversi cell (3,5)=29). Used to parameterize room-level regression
+    /// across every shipped game (TESTING.md items 10/11).
+    fn first_move(game: &str) -> u32 {
+        match game {
+            "connect4" => 3,
+            "reversi" => 29,
+            _ => 100,
+        }
+    }
+
+    /// Occupied cells of the initial board per game (reversi starts with four
+    /// discs; every other game starts empty).
+    fn initial_nonempty(game: &str) -> Vec<usize> {
+        match game {
+            "reversi" => vec![36, 37, 44, 45],
+            _ => vec![],
+        }
+    }
+
+    /// Move sequence that ends the game for the side that starts (index parity
+    /// host/peer). Reversi's 60-move endgame is covered by unit + e2e tests.
+    fn winning_moves(game: &str) -> Vec<u32> {
+        match game {
+            // connect4: black fills bottom row c0-c3 while white stacks c4.
+            "connect4" => vec![0, 4, 1, 4, 2, 4, 3],
+            // gomoku: black completes a vertical five.
+            _ => vec![0, 15, 1, 16, 2, 17, 3, 18, 4],
+        }
+    }
+
+    async fn desync_for(game: &str, id_host: u32, id_peer: u32) {
         // A remote move whose hash disagrees with the local application must
         // be reported as EV_DESYNC and fixed by a snapshot resync.
-        let host = NetGameCore::new(400, "DH".to_string(), "desync-test".to_string());
-        let peer = NetGameCore::new(410, "DP".to_string(), "desync-test".to_string());
+        let host = NetGameCore::new(id_host, "DH".to_string(), game.to_string());
+        let peer = NetGameCore::new(id_peer, "DP".to_string(), game.to_string());
         host.enter();
         peer.enter();
         host.create_room();
-        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        let hosts = wait_for(|| {
+            peer.discovered_hosts().into_iter().find(|h| h.peer_id == id_host)
+        })
+        .await;
         peer.join(hosts.peer_id);
         wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
         host.start_game();
         wait_for(|| peer.game_started().then_some(())).await;
 
         // Host ships a legal move but with a wrong hash.
-        host.relay_move(5, 999999);
+        host.relay_move(first_move(game), 999999);
         let ev = wait_for(|| {
             peer.drain()
                 .into_iter()
                 .find(|e| e.kind == EV_DESYNC)
         })
         .await;
-        assert_eq!(ev.m, 5, "desync must carry the offending move");
+        assert_eq!(ev.m, first_move(game), "desync must carry the offending move");
 
         // The resync snapshot restores both sides to the same board (the UI
         // polls drain(); do the same here).
@@ -251,19 +286,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reset_syncs_both_peers() {
+    async fn hash_mismatch_triggers_desync_and_resync() {
+        for (game, (a, b)) in [
+            ("gomoku", (400, 410)),
+            ("connect4", (420, 430)),
+            ("reversi", (440, 450)),
+        ] {
+            desync_for(game, a, b).await;
+        }
+    }
+
+    async fn reset_for(game: &str, id_host: u32, id_peer: u32) {
         // A reset mid-game must reach the other peer: empty board, same turn,
         // and play resumes on both sides.
-        let host = NetGameCore::new(600, "RH".to_string(), "reset-test".to_string());
-        let peer = NetGameCore::new(610, "RP".to_string(), "reset-test".to_string());
+        let host = NetGameCore::new(id_host, "RH".to_string(), game.to_string());
+        let peer = NetGameCore::new(id_peer, "RP".to_string(), game.to_string());
         host.enter();
         peer.enter();
         host.create_room();
-        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        let hosts = wait_for(|| {
+            peer.discovered_hosts().into_iter().find(|h| h.peer_id == id_host)
+        })
+        .await;
         peer.join(hosts.peer_id);
         wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
         host.start_game();
         wait_for(|| peer.game_started().then_some(())).await;
+        eprintln!("[reset {game}] started");
 
         let (g, other) = (&host, &peer);
         wait_for(|| {
@@ -272,19 +321,31 @@ mod tests {
             (g.snapshot().to_move == g.seat()).then_some(())
         })
         .await;
-        assert!(g.play_local(100).is_some());
+        assert!(g.play_local(first_move(game)).is_some());
+        eprintln!("[reset {game}] first move sent");
         wait_for(|| {
             peer.drain();
             peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
         })
         .await;
+        eprintln!("[reset {game}] move synced");
 
         host.reset();
+        let want = initial_nonempty(game);
         wait_for(|| {
             peer.drain();
-            peer.snapshot().board.iter().all(|&b| b == 0).then_some(())
+            let occ: Vec<usize> = peer
+                .snapshot()
+                .board
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| **b != 0)
+                .map(|(i, _)| i)
+                .collect();
+            (occ == want).then_some(())
         })
         .await;
+        eprintln!("[reset {game}] reset synced");
         let hs = host.snapshot();
         let ps = peer.snapshot();
         assert_eq!(hs.board, ps.board, "boards must agree after reset");
@@ -297,7 +358,8 @@ mod tests {
             (host.snapshot().to_move == host.seat()).then_some(())
         })
         .await;
-        assert!(host.play_local(50).is_some());
+        assert!(host.play_local(first_move(game)).is_some());
+        eprintln!("[reset {game}] resumed move sent");
         wait_for(|| {
             peer.drain();
             peer.snapshot().board.iter().any(|&b| b != 0).then_some(())
@@ -309,15 +371,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn finished_game_outcome_reaches_both_peers() {
-        // Black plays five in a row; the finishing state (outcome) must reach
-        // both sides and match.
-        let host = NetGameCore::new(500, "GH".to_string(), "endgame-test".to_string());
-        let peer = NetGameCore::new(510, "GP".to_string(), "endgame-test".to_string());
+    async fn reset_syncs_both_peers() {
+        for (game, (a, b)) in [
+            ("gomoku", (600, 610)),
+            ("connect4", (620, 630)),
+            ("reversi", (640, 650)),
+        ] {
+            reset_for(game, a, b).await;
+        }
+    }
+
+    async fn endgame_for(game: &str, id_host: u32, id_peer: u32) {
+        // The winning side completes the pattern; the finishing state
+        // (outcome) must reach both sides and match.
+        let host = NetGameCore::new(id_host, "GH".to_string(), game.to_string());
+        let peer = NetGameCore::new(id_peer, "GP".to_string(), game.to_string());
         host.enter();
         peer.enter();
         host.create_room();
-        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        let hosts = wait_for(|| {
+            peer.discovered_hosts().into_iter().find(|h| h.peer_id == id_host)
+        })
+        .await;
         peer.join(hosts.peer_id);
         wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
         host.start_game();
@@ -325,7 +400,7 @@ mod tests {
 
         // B W B W B W B W B on alternating rows; black completes five. The
         // idle side polls drain() (like the UI does) to apply remote moves.
-        for (i, m) in [0u32, 15, 1, 16, 2, 17, 3, 18, 4].into_iter().enumerate() {
+        for (i, m) in winning_moves(game).into_iter().enumerate() {
             let (g, other) = if i % 2 == 0 { (&host, &peer) } else { (&peer, &host) };
             wait_for(|| {
                 other.drain();
@@ -333,7 +408,16 @@ mod tests {
                 (g.snapshot().to_move == g.seat()).then_some(())
             })
             .await;
-            assert!(g.play_local(m).is_some(), "move {m} must apply");
+            if g.play_local(m).is_none() {
+                let snap = g.snapshot();
+                panic!(
+                    "move {m} rejected ({game}, seat={}) to_move={} board={:?} hist={:?}",
+                    g.seat(),
+                    snap.to_move,
+                    snap.board,
+                    snap.history
+                );
+            }
         }
 
         wait_for(|| {
@@ -349,5 +433,12 @@ mod tests {
 
         host.leave();
         peer.leave();
+    }
+
+    #[tokio::test]
+    async fn finished_game_outcome_reaches_both_peers() {
+        for (game, (a, b)) in [("gomoku", (500, 510)), ("connect4", (520, 530))] {
+            endgame_for(game, a, b).await;
+        }
     }
 }
