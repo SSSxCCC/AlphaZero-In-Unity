@@ -52,6 +52,10 @@ Windows 桌面版另需 Visual Studio 的 C++ 桌面开发工作负载。
 Android 的 arm64-v8a/x86_64 双 ABI so），`build-all.ps1` 另做 dll 哈希同步校验，
 Windows 脚本会自动结束占用 dll 的 boardgame 进程。
 
+依赖：Rust（`cargo`，Android 构建另需 `cargo-ndk` 与 NDK）、Flutter SDK。
+Android 的 `libboardgame_core.so`（jniLibs 双 ABI）不入库，由
+`build-apk.ps1` / `build-all.ps1` 用 cargo-ndk 现编现放；克隆仓库后直接跑脚本即可。
+
 产物路径：`app\build\windows\x64\runner\Release\boardgame.exe`、
 `app\build\app\outputs\flutter-apk\app-release.apk`。
 
