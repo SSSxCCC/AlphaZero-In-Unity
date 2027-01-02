@@ -49,7 +49,7 @@ Windows 桌面版另需 Visual Studio 的 C++ 桌面开发工作负载。
 |---|---|
 | `powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1` | Windows exe + Android APK（一键全量） |
 | `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1` | 仅 Windows exe |
-| `powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1` | 仅 Android APK |
+| `powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1` | 仅 Android APK |
 
 三个脚本都会重编 Rust 核心并把最新产物打包进去（Windows 的 dll、
 Android 的 arm64-v8a/x86_64 双 ABI so），`build-all.ps1` 另做 dll 哈希同步校验，
@@ -57,7 +57,7 @@ Windows 脚本会自动结束占用 dll 的 boardgame 进程。
 
 依赖：Rust（`cargo`，Android 构建另需 `cargo-ndk` 与 NDK）、Flutter SDK。
 Android 的 `libboardgame_core.so`（jniLibs 双 ABI）不入库，由
-`build-apk.ps1` / `build-all.ps1` 用 cargo-ndk 现编现放；克隆仓库后直接跑脚本即可。
+`build-android.ps1` / `build-all.ps1` 用 cargo-ndk 现编现放；克隆仓库后直接跑脚本即可。
 
 产物路径：`app\build\windows\x64\runner\Release\boardgame.exe`、
 `app\build\app\outputs\flutter-apk\app-release.apk`。

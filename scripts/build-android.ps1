@@ -1,5 +1,5 @@
 ﻿# 一键构建：Android APK（Rust 核心重编 + cargo-ndk 两 ABI + flutter build apk）
-# 用法: powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1
+# 用法: powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 

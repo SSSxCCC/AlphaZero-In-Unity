@@ -1,11 +1,11 @@
 ﻿# 一键构建：Windows 可执行文件 + Android APK（Rust 核心重编并打包进两种产物）
 # 用法: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
-# 内部依次调用 build-apk.ps1 与 build-windows.ps1，最后校验 dll 同步。
+# 内部依次调用 build-android.ps1 与 build-windows.ps1，最后校验 dll 同步。
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 
 Write-Host "== 1/3 Android APK =="
-& "$PSScriptRoot\build-apk.ps1"
+& "$PSScriptRoot\build-android.ps1"
 
 Write-Host "== 2/3 Windows exe =="
 & "$PSScriptRoot\build-windows.ps1"
