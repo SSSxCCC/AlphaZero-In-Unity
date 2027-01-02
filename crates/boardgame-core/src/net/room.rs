@@ -920,6 +920,10 @@ async fn housekeeping_loop(
                 g.host_peer_id = my;
                 g.broadcast_on = true;
                 g.promoted = true;
+                // We host now: stale "host unreachable" warnings from the
+                // dead-host era must not linger on the host view.
+                g.join_failed = false;
+                g.link_down = false;
             }
             let i2 = inner.clone();
             let e2 = ev.clone();

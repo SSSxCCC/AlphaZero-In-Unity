@@ -190,7 +190,7 @@ class _RoomPageState extends State<RoomPage> {
                         style: TextStyle(color: Colors.green, fontSize: 12)),
                   if (_err.isNotEmpty)
                     Text(_err, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                  if (_joinFailed)
+                  if (_joinFailed && !_isHost)
                     const Text(
                       '主机未响应（可能已离开或房间已关闭），自动重试中…',
                       style: TextStyle(color: Colors.orange, fontSize: 12),
