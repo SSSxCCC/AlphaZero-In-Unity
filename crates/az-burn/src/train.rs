@@ -4,18 +4,18 @@
 //! - policy: cross entropy `-sum(target * log_softmax(logits, dim=1))`
 //! - value: squared error `(value - z)^2`
 //!
-//! The step uses `Tensor::backward` -> [`GradientsParams::from_grads`] ->
-//! [`Optimizer::step`] on an `AdamConfig` optimizer, matching the burn-train
-//! learner pattern.
+//! burn 0.22 runtime-Device design: autodiff is a device decorator, so the
+//! net is created on an `autodiff` device where its parameters track
+//! gradients. Each step: `Tensor::backward` returns `Gradients`,
+//! [`GradientsParams::from_grads`] extracts per-parameter gradients, and the
+//! [`ModuleOptimizer`] built by `AdamConfig::new().init()` applies Adam.
 
 use crate::model::AzConvNet;
 use crate::replay::ReplaySample;
 use boardgame_core::conv::PLANES;
-use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::optim::{AdamConfig, GradientsParams};
 use burn::prelude::*;
 use burn::tensor::activation::log_softmax;
-use burn::tensor::backend::AutodiffBackend;
-use burn::tensor::Tensor;
 
 /// Training configuration.
 #[derive(Clone, Debug)]
@@ -24,7 +24,7 @@ pub struct TrainConfig {
     pub steps: usize,
     /// Adam learning rate.
     pub lr: f64,
-    /// RNG seed for the backend.
+    /// RNG seed for the device.
     pub seed: u64,
 }
 
@@ -39,39 +39,42 @@ impl Default for TrainConfig {
 }
 
 /// Train over replay samples; returns the updated net and the per-step losses.
-pub fn train<B: AutodiffBackend>(
-    mut net: AzConvNet<B>,
-    device: &B::Device,
+///
+/// `device` must have autodiff enabled (`device.autodiff()`), so that the
+/// net's parameters track gradients during the forward pass.
+pub fn train(
+    mut net: AzConvNet,
+    device: &Device,
     samples: &[ReplaySample],
     width: usize,
     height: usize,
     cfg: &TrainConfig,
-) -> (AzConvNet<B>, Vec<f32>) {
+) -> (AzConvNet, Vec<f32>) {
     assert!(!samples.is_empty(), "no replay samples provided");
-    B::seed(device, cfg.seed);
-    let mut adam = AdamConfig::new().init::<B, AzConvNet<B>>();
+    device.seed(cfg.seed);
+    let mut adam = AdamConfig::new().init();
     let mut losses = Vec::with_capacity(cfg.steps);
     let cells = width * height;
 
     for step in 0..cfg.steps {
         let sample = &samples[step % samples.len()];
-        let input = Tensor::<B, 4>::from_data(
+        let input = Tensor::<4>::from_data(
             TensorData::new(sample.input.clone(), [1, PLANES, height, width]),
             device,
         );
         let (logits, value) = net.forward_parts(input);
         let log_probs = log_softmax(logits, 1);
-        let target = Tensor::<B, 2>::from_data(
+        let target = Tensor::<2>::from_data(
             TensorData::new(sample.policy_target.clone(), [1, cells]),
             device,
         );
         let policy_loss = (target * log_probs).sum().neg();
-        let z = Tensor::<B, 2>::from_data(TensorData::new(vec![sample.value], [1, 1]), device);
+        let z = Tensor::<2>::from_data(TensorData::new(vec![sample.value], [1, 1]), device);
         let diff = value - z;
         let value_loss = (diff.clone() * diff).sum();
         let loss = policy_loss + value_loss;
 
-        let loss_val = loss.clone().detach().into_data().to_vec::<f32>().expect("loss value")[0];
+        let loss_val = loss.clone().detach().into_data().try_to_vec::<f32>().expect("loss value")[0];
         let grads = loss.backward();
         let grads_params = GradientsParams::from_grads(grads, &net);
         net = adam.step(cfg.lr, net, grads_params);
@@ -83,16 +86,14 @@ pub fn train<B: AutodiffBackend>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::CpuBackend;
-    use burn::tensor::backend::Backend;
 
     /// Smoke training on CPU with a shared target: the loss must decrease
     /// and the net must still forward afterwards.
     #[test]
     fn training_smoke_cpu() {
-        let device = <CpuBackend as Backend>::Device::default();
-        <CpuBackend as Backend>::seed(&device, 1);
-        let net = AzConvNet::<CpuBackend>::new_legacy(&device, 5, 5);
+        let device = Device::flex().autodiff();
+        device.seed(1);
+        let net = AzConvNet::new_legacy(&device, 5, 5);
         let samples = crate::replay::shared_target(5, 5, 6, 7, 0.5, 42);
         let cfg = TrainConfig {
             steps: 40,

@@ -9,6 +9,21 @@ dropped. Both train end-to-end (self-play or replay samples + Adam) and
 export the same `AZM2` model file that `boardgame-core` loads at runtime,
 so the game UI and AI selector work with either.
 
+## Decision (2027-01-03)
+
+Solution B (burn) is kept as the long-term path: the project intends to grow
+to dozens of board games, where autograd and batched tensor ops pay off.
+Solution A was removed from the tree: the `gpu` modules in `conv.rs` and
+`az.rs`, the `gpu`/`wgpu` cargo features, the GPU gradient dispatch in
+`train.rs`/`conv_train.rs`, and the parity tests for those kernels. The CPU
+reference net (`boardgame-core::conv`), the CPU trainers in `az-core`
+(`az-train --conv` and the MLP trainer) and the runtime model selection in
+`api.rs` remain; `crates/az-burn` is the GPU training path and has been
+migrated to burn 0.22.1 (runtime `Device` selection, non-generic models,
+autodiff as a device decorator) with the toolchain updated to rustc 1.101.0;
+GPU training and CPU fallback both verified end-to-end on this machine.
+The comparison below is kept as the record of why B was chosen.
+
 ## Solution A — hand-written wgpu (in-tree)
 
 - Code: `crates/boardgame-core/src/conv.rs` (CPU reference + `gpu` module:

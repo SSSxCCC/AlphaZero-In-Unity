@@ -12,9 +12,6 @@ serde_json = "1"
 
 [features]
 default = []
-# Use the wgpu GPU for self-play evaluation and training gradients
-# (falls back to CPU when no adapter exists).
-gpu = ["boardgame-core/wgpu"]
 
 [[bin]]
 name = "az-train"

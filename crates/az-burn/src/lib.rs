@@ -5,9 +5,12 @@
 //! FC heads) and converts to/from the same AZM2 container format, so the
 //! runtime loads trained nets unchanged.
 //!
-//! Backends: prefer WGPU (via cubecl, Vulkan on Windows), fall back to the
-//! CPU NdArray backend. Both are wrapped in `burn::backend::Autodiff` for
-//! training; inference runs through the same executor.
+//! burn 0.22 runtime-Device design: models are plain structs deriving
+//! `Module` with no backend generic parameter; the backend is a runtime
+//! `burn::tensor::Device`. Backends: prefer WGPU (Vulkan on Windows), fall
+//! back to the Flex CPU backend (pure-Rust; NdArray is deprecated). Training
+//! devices are wrapped with `device.autodiff()`; inference runs on the same
+//! device without autodiff.
 
 pub mod backend;
 pub mod model;

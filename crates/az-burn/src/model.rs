@@ -9,6 +9,11 @@
 //! - value head: 1x1 conv 128 -> 2 + ReLU, flatten, FC -> 64 + ReLU,
 //!   FC -> 1, tanh
 //!
+//! burn 0.22 runtime-Device design: [`AzConvNet`] is a plain struct deriving
+//! [`Module`](burn::module::Module) with no backend generic parameter. The
+//! same net type serves training (created on a `device.autodiff()` device,
+//! where parameters track gradients) and inference (on a plain device).
+//!
 //! AZM2 layout notes:
 //! - Conv weights are stored `[ch_out][ch_in][kh][kw]` row-major, which is
 //!   exactly burn's `Conv2d` weight shape, so no transpose is needed.
@@ -22,51 +27,49 @@
 //!   row-major flatten matches the AZM2 `wv2` order directly.
 
 use boardgame_core::conv::{ConvHeader, ConvLayer, ConvNet, PLANES};
-use burn::module::{Ignored, Module, Param};
+use burn::module::Param;
 use burn::nn::conv::{Conv2d, Conv2dConfig};
 use burn::nn::{Linear, LinearConfig, PaddingConfig2d};
 use burn::prelude::*;
 use burn::tensor::activation::relu;
-use burn::tensor::Tensor;
 
 /// Legacy-shape AlphaZero conv net as burn modules.
 ///
-/// Bounded on [`Backend`] (the standard burn pattern): the `Module` derive
-/// generates the `AutodiffModule<B>` impl for `B: AutodiffBackend`, whose
-/// `InnerModule = AzConvNet<B::InnerBackend>` is valid because
-/// `AutodiffBackend::InnerBackend: Backend`. The same net type therefore
-/// serves training (autograd + Adam) and inference.
+/// Plain struct (no backend parameter): layers carry their tensors, which
+/// live on whatever [`Device`](burn::tensor::Device) they were initialized
+/// with. Training and inference share this type; gradients work when the
+/// device was wrapped with `autodiff()`.
 #[derive(Module, Debug)]
-pub struct AzConvNet<B: Backend> {
+pub struct AzConvNet {
     /// Trunk 3x3 conv, 4 -> 32, Same padding.
-    pub trunk1: Conv2d<B>,
+    pub trunk1: Conv2d,
     /// Trunk 3x3 conv, 32 -> 64, Same padding.
-    pub trunk2: Conv2d<B>,
+    pub trunk2: Conv2d,
     /// Trunk 3x3 conv, 64 -> 128, Same padding.
-    pub trunk3: Conv2d<B>,
+    pub trunk3: Conv2d,
     /// Policy head 1x1 conv, 128 -> 4.
-    pub policy_conv: Conv2d<B>,
+    pub policy_conv: Conv2d,
     /// Value head 1x1 conv, 128 -> 2.
-    pub value_conv: Conv2d<B>,
+    pub value_conv: Conv2d,
     /// Policy FC over cells (Row layout: `[4 * cells, cells]`).
-    pub policy_fc: Linear<B>,
+    pub policy_fc: Linear,
     /// Value FC 1 (Row layout: `[2 * cells, 64]`).
-    pub value_fc1: Linear<B>,
+    pub value_fc1: Linear,
     /// Value FC 2 (Row layout: `[64, 1]`).
-    pub value_fc2: Linear<B>,
+    pub value_fc2: Linear,
 }
 
-impl<B: Backend> AzConvNet<B> {
+impl AzConvNet {
     /// Build the legacy-shaped net with default (Kaiming) initialization.
-    pub fn new_legacy(device: &B::Device, width: usize, height: usize) -> Self {
+    pub fn new_legacy(device: &Device, width: usize, height: usize) -> Self {
         let cells = width * height;
         let conv3 = |cin: usize, cout: usize| {
             Conv2dConfig::new([cin, cout], [3, 3])
                 .with_padding(PaddingConfig2d::Same)
-                .init::<B>(device)
+                .init(device)
         };
         let conv1 = |cin: usize, cout: usize| {
-            Conv2dConfig::new([cin, cout], [1, 1]).init::<B>(device)
+            Conv2dConfig::new([cin, cout], [1, 1]).init(device)
         };
         Self {
             trunk1: conv3(PLANES, 32),
@@ -74,15 +77,15 @@ impl<B: Backend> AzConvNet<B> {
             trunk3: conv3(64, 128),
             policy_conv: conv1(128, 4),
             value_conv: conv1(128, 2),
-            policy_fc: LinearConfig::new(4 * cells, cells).init::<B>(device),
-            value_fc1: LinearConfig::new(2 * cells, 64).init::<B>(device),
-            value_fc2: LinearConfig::new(64, 1).init::<B>(device),
+            policy_fc: LinearConfig::new(4 * cells, cells).init(device),
+            value_fc1: LinearConfig::new(2 * cells, 64).init(device),
+            value_fc2: LinearConfig::new(64, 1).init(device),
         }
     }
 
     /// Forward returning (policy logits `[1, cells]`, value pre-tanh `[1, 1]`).
     /// Autograd-visible: use this for training losses.
-    pub fn forward_parts(&self, input: Tensor<B, 4>) -> (Tensor<B, 2>, Tensor<B, 2>) {
+    pub fn forward_parts(&self, input: Tensor<4>) -> (Tensor<2>, Tensor<2>) {
         let x = relu(self.trunk1.forward(input));
         let x = relu(self.trunk2.forward(x));
         let x = relu(self.trunk3.forward(x));
@@ -94,27 +97,27 @@ impl<B: Backend> AzConvNet<B> {
         (policy, value)
     }
 
-    /// Inference through the burn executor: (policy logits per cell, value in
+    /// Inference through the burn device: (policy logits per cell, value in
     /// [-1, 1]), matching [`ConvNet::forward`] on the same weights.
     pub fn forward(&self, x: &[f32], width: usize, height: usize) -> (Vec<f32>, f32) {
         let device = self.devices().into_iter().next().expect("net has no device");
-        let input = Tensor::<B, 4>::from_data(
+        let input = Tensor::<4>::from_data(
             TensorData::new(x.to_vec(), [1, PLANES, height, width]),
             &device,
         );
         let (policy, value) = self.forward_parts(input);
-        let policy_vec: Vec<f32> = policy.into_data().to_vec::<f32>().expect("policy data");
-        let value_vec: Vec<f32> = value.into_data().to_vec::<f32>().expect("value data");
+        let policy_vec: Vec<f32> = policy.into_data().try_to_vec::<f32>().expect("policy data");
+        let value_vec: Vec<f32> = value.into_data().try_to_vec::<f32>().expect("value data");
         (policy_vec, value_vec[0].tanh())
     }
 
     /// Export to a legacy [`ConvNet`] (fill a ConvNet struct for AZM2 save).
     pub fn to_conv_net(&self, game: &str, width: usize, height: usize) -> ConvNet {
-        let conv_layer = |c: &Conv2d<B>| -> ConvLayer {
+        let conv_layer = |c: &Conv2d| -> ConvLayer {
             let dims = c.weight.val().dims();
-            let w = c.weight.val().into_data().to_vec::<f32>().expect("conv weight");
+            let w = c.weight.val().into_data().try_to_vec::<f32>().expect("conv weight");
             let b = match &c.bias {
-                Some(p) => p.val().into_data().to_vec::<f32>().expect("conv bias"),
+                Some(p) => p.val().into_data().try_to_vec::<f32>().expect("conv bias"),
                 None => vec![0.0; dims[0]],
             };
             ConvLayer {
@@ -127,11 +130,11 @@ impl<B: Backend> AzConvNet<B> {
             }
         };
         // Row-layout Linear weight is [d_in, d_out]; AZM2 stores [d_out][d_in].
-        let linear = |l: &Linear<B>| -> (Vec<f32>, Vec<f32>) {
+        let linear = |l: &Linear| -> (Vec<f32>, Vec<f32>) {
             let d_out = l.weight.val().dims()[1];
-            let w = l.weight.val().transpose().into_data().to_vec::<f32>().expect("lin weight");
+            let w = l.weight.val().transpose().into_data().try_to_vec::<f32>().expect("lin weight");
             let b = match &l.bias {
-                Some(p) => p.val().into_data().to_vec::<f32>().expect("lin bias"),
+                Some(p) => p.val().into_data().try_to_vec::<f32>().expect("lin bias"),
                 None => vec![0.0; d_out],
             };
             (w, b)
@@ -171,13 +174,13 @@ impl<B: Backend> AzConvNet<B> {
     }
 
     /// Import from a legacy [`ConvNet`] (e.g. after [`ConvNet::load`]).
-    pub fn from_conv_net(conv: &ConvNet, device: &B::Device) -> Self {
-        let conv2d = |layer: &ConvLayer, padding: PaddingConfig2d| -> Conv2d<B> {
-            let w = Tensor::<B, 4>::from_data(
+    pub fn from_conv_net(conv: &ConvNet, device: &Device) -> Self {
+        let conv2d = |layer: &ConvLayer, padding: PaddingConfig2d| -> Conv2d {
+            let w = Tensor::<4>::from_data(
                 TensorData::new(layer.w.clone(), [layer.ch_out, layer.ch_in, layer.kh, layer.kw]),
                 device,
             );
-            let b = Tensor::<B, 1>::from_data(TensorData::new(layer.b.clone(), [layer.ch_out]), device);
+            let b = Tensor::<1>::from_data(TensorData::new(layer.b.clone(), [layer.ch_out]), device);
             Conv2d {
                 weight: Param::from_tensor(w),
                 bias: Some(Param::from_tensor(b)),
@@ -185,14 +188,14 @@ impl<B: Backend> AzConvNet<B> {
                 kernel_size: [layer.kh, layer.kw],
                 dilation: [1, 1],
                 groups: 1,
-                padding: Ignored(padding),
+                padding,
             }
         };
         // AZM2 FC weight [d_out][d_in] -> Row-layout weight [d_in, d_out].
-        let linear = |w: &[f32], d_in: usize, d_out: usize, b: &[f32]| -> Linear<B> {
-            let wt = Tensor::<B, 2>::from_data(TensorData::new(w.to_vec(), [d_out, d_in]), device)
+        let linear = |w: &[f32], d_in: usize, d_out: usize, b: &[f32]| -> Linear {
+            let wt = Tensor::<2>::from_data(TensorData::new(w.to_vec(), [d_out, d_in]), device)
                 .transpose();
-            let bt = Tensor::<B, 1>::from_data(TensorData::new(b.to_vec(), [d_out]), device);
+            let bt = Tensor::<1>::from_data(TensorData::new(b.to_vec(), [d_out]), device);
             Linear {
                 weight: Param::from_tensor(wt),
                 bias: Some(Param::from_tensor(bt)),
@@ -215,8 +218,7 @@ impl<B: Backend> AzConvNet<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::{select, BackendKind, CpuBackend, DevicePref, GpuBackend};
-    use burn::tensor::backend::Backend;
+    use crate::backend::{select, BackendKind, DevicePref};
 
     fn deterministic_input(cells: usize) -> Vec<f32> {
         (0..4 * cells)
@@ -284,8 +286,8 @@ mod tests {
         // Realistic weight scale (comparable to Kaiming init): absolute 1e-3.
         let mut conv = ConvNet::new_legacy("gomoku", 15, 15);
         fill_convnet(&mut conv, 0.05);
-        let device = <CpuBackend as Backend>::Device::default();
-        let net = AzConvNet::<CpuBackend>::from_conv_net(&conv, &device);
+        let device = Device::flex();
+        let net = AzConvNet::from_conv_net(&conv, &device);
         let x = deterministic_input(225);
         let (p_ref, v_ref) = conv.forward(&x);
         let (p_burn, v_burn) = net.forward(&x, 15, 15);
@@ -303,7 +305,7 @@ mod tests {
         // only relative parity (f32 accumulation order) can be expected.
         let mut conv2 = ConvNet::new_legacy("gomoku", 15, 15);
         fill_convnet(&mut conv2, 0.5);
-        let net2 = AzConvNet::<CpuBackend>::from_conv_net(&conv2, &device);
+        let net2 = AzConvNet::from_conv_net(&conv2, &device);
         let (q_ref, w_ref) = conv2.forward(&x);
         let (q_burn, w_burn) = net2.forward(&x, 15, 15);
         let dq = max_abs_diff(&q_burn, &q_ref);
@@ -328,8 +330,8 @@ mod tests {
         let dir = std::env::temp_dir().join("az-burn-roundtrip");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("az-roundtrip.bin");
-        let device = <CpuBackend as Backend>::Device::default();
-        let net = AzConvNet::<CpuBackend>::new_legacy(&device, 15, 15);
+        let device = Device::flex();
+        let net = AzConvNet::new_legacy(&device, 15, 15);
         let conv = net.to_conv_net("gomoku", 15, 15);
         assert_eq!(conv.header.trunk, vec![32, 64, 128]);
         assert_eq!(conv.header.policy_ch, 4);
@@ -344,7 +346,7 @@ mod tests {
         assert_eq!(loaded.header.trunk, vec![32, 64, 128]);
 
         // Re-import into burn and compare all three forwards.
-        let net2 = AzConvNet::<CpuBackend>::from_conv_net(&loaded, &device);
+        let net2 = AzConvNet::from_conv_net(&loaded, &device);
         let x = deterministic_input(225);
         let (p1, v1) = net.forward(&x, 15, 15);
         let (p2, v2) = loaded.forward(&x);
@@ -355,7 +357,7 @@ mod tests {
         assert!((v1 - v3).abs() < 1e-3, "reimported value");
     }
 
-    /// Parity on the GPU backend when one is available (skipped otherwise).
+    /// Parity on the GPU device when one is available (skipped otherwise).
     #[test]
     fn parity_gpu_if_available() {
         if crate::backend::gpu_adapter_count() == 0 {
@@ -368,13 +370,13 @@ mod tests {
             return;
         }
         println!("gpu parity running on: {desc}");
-        let device = <GpuBackend as Backend>::Device::default();
+        let device = Device::wgpu(DeviceKind::default());
         let x = deterministic_input(64);
 
         // Realistic weight scale: absolute 1e-3.
         let mut conv = ConvNet::new_legacy("gomoku", 8, 8);
         fill_convnet(&mut conv, 0.05);
-        let net = AzConvNet::<GpuBackend>::from_conv_net(&conv, &device);
+        let net = AzConvNet::from_conv_net(&conv, &device);
         let (p_ref, v_ref) = conv.forward(&x);
         let (p_burn, v_burn) = net.forward(&x, 8, 8);
         let dp = max_abs_diff(&p_burn, &p_ref);
@@ -386,7 +388,7 @@ mod tests {
         // Large weights: relative parity only (f32 accumulation order).
         let mut conv2 = ConvNet::new_legacy("gomoku", 8, 8);
         fill_convnet(&mut conv2, 0.5);
-        let net2 = AzConvNet::<GpuBackend>::from_conv_net(&conv2, &device);
+        let net2 = AzConvNet::from_conv_net(&conv2, &device);
         let (q_ref, w_ref) = conv2.forward(&x);
         let (q_burn, w_burn) = net2.forward(&x, 8, 8);
         let dq = max_abs_diff(&q_burn, &q_ref);

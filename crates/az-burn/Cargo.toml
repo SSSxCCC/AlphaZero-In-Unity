@@ -6,14 +6,16 @@ description = "AlphaZero legacy conv net training with burn."
 
 [dependencies]
 boardgame-core = { path = "../boardgame-core" }
-# NOTE: no "train" feature — burn-train -> burn-dataset -> r2d2 ->
-# scheduled-thread-pool 0.2.8 -> parking_lot 0.13.0 requires rustc 1.95, but
-# this toolchain is 1.91.0. The Adam optimizer comes from burn-optim, which
-# is always available via burn::optim.
-burn = { version = "0.20.1", features = ["ndarray", "wgpu", "autodiff"] }
-# Direct wgpu dep (same version cubecl-wgpu 0.9 uses) for a non-panicking
-# synchronous GPU adapter probe during backend selection.
-wgpu = "26"
+# burn 0.22.x needs rustc >= 1.95; toolchain updated to 1.101.0.
+# burn 0.22 selects backends at runtime via `Device` (no type-level generics):
+# wgpu (Vulkan on Windows) for GPU, flex (pure-Rust CPU) for the fallback;
+# NdArray is deprecated. Default features include std + optim (autodiff).
+burn = { version = "0.22.1", features = ["wgpu", "flex"] }
+# Direct wgpu dep pinned to the same major version cubecl-wgpu uses, so a
+# single wgpu/windows stack stays in the graph (a second copy makes
+# wgpu-hal's dx12 code see mismatched `windows` types). Used for a
+# non-panicking synchronous GPU adapter probe during backend selection.
+wgpu = "30"
 rand = "0.9"
 
 [[bin]]

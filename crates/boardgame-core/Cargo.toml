@@ -7,7 +7,6 @@ description = "Shared rules + AI core for the board game collection (Rust single
 [dependencies]
 rand = "0.9"
 socket2 = "0.6"
-wgpu = { version = "24", optional = true }
 flutter_rust_bridge = "=2.13.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,8 +22,6 @@ tokio = { version = "1", features = [
 
 [features]
 default = []
-# GPU-first inference for the AlphaZero net (falls back to CPU at runtime).
-wgpu = ["dep:wgpu"]
 
 [lib]
 crate-type = ["lib", "cdylib"]

@@ -152,6 +152,20 @@ fn forward_cache(net: &ConvNet, x: &[f32]) -> Cache {
 
 /// Gradient blob in model-file order: per trunk layer [w, b], then pc w/b,
 /// wp, bp, vc w/b, wv1, bv1, wv2, bv2.
+/// Scalar loss for the finite-difference arbitration tests: cross-entropy on
+/// the policy logits (softmax cross-entropy form) plus squared value error.
+fn loss_of(net: &ConvNet, x: &[f32], target: &[f32], z: f32) -> f32 {
+    let cache = forward_cache(net, x);
+    let p = &cache.logits;
+    let v = cache.v;
+    let max = p.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let exps: Vec<f32> = p.iter().map(|&l| (l - max).exp()).collect();
+    let sum: f32 = exps.iter().sum();
+    let lse = max + sum.ln();
+    let ce: f32 = target.iter().enumerate().map(|(i, &t)| t * (lse - p[i])).sum::<f32>();
+    ce + (v - z).powi(2)
+}
+
 pub fn grads_of(net: &ConvNet) -> Vec<Vec<f32>> {
     let mut out = Vec::new();
     for layer in net.trunk.iter().chain(std::iter::once(&net.pc)).chain(std::iter::once(&net.vc)) {
@@ -470,22 +484,6 @@ fn conv_adam_step(net: &mut ConvNet, grads: &mut Vec<Vec<f32>>, adam: &mut AdamS
     }
 }
 
-/// GPU gradient path (solution A): returns None when no GPU or on failure so
-/// the caller falls back to the CPU backprop.
-#[cfg(feature = "gpu")]
-fn gpu_sample_grads(net: &ConvNet, s: &Sample) -> Option<Vec<Vec<f32>>> {
-    use std::sync::OnceLock;
-    static GPU: OnceLock<Option<boardgame_core::conv::gpu::Gpu>> = OnceLock::new();
-    let gpu = GPU.get_or_init(boardgame_core::conv::gpu::init);
-    let gpu = gpu.as_ref()?;
-    boardgame_core::conv::gpu::gradients(gpu, net, &s.enc, &s.target, s.z)
-}
-
-#[cfg(not(feature = "gpu"))]
-fn gpu_sample_grads(_net: &ConvNet, _s: &Sample) -> Option<Vec<Vec<f32>>> {
-    None
-}
-
 fn play_conv_game(game: &dyn Game, net: &ConvNet, mcts: u32, seed: u64) -> Vec<Sample> {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut s = game.initial();
@@ -657,15 +655,7 @@ pub fn train_conv(cfg: &TrainConfig) -> ConvNet {
                 .collect();
             for chunk in idx.chunks(cfg.batch) {
                 for &i in chunk {
-                    if let Some(out) = gpu_sample_grads(&net.0, &replay[i]) {
-                        for (k, g) in out.iter().enumerate() {
-                            for j in 0..g.len() {
-                                grads[k][j] += g[j];
-                            }
-                        }
-                    } else {
-                        conv_sample_grads(&net.0, &replay[i], &mut grads);
-                    }
+                    conv_sample_grads(&net.0, &replay[i], &mut grads);
                 }
                 conv_adam_step(&mut net.0, &mut grads, &mut net.1, cfg.lr);
             }
@@ -693,125 +683,6 @@ pub fn train_conv(cfg: &TrainConfig) -> ConvNet {
         .expect("model dir");
     final_net.save(&cfg.out).expect("model write");
     final_net
-}
-
-#[cfg(all(test, feature = "gpu"))]
-mod gpu_tests {
-    use super::*;
-
-    #[test]
-    fn fd_arbitration_empty_board() {
-        let g = match boardgame_core::conv::gpu::init() {
-            Some(g) => g,
-            None => return,
-        };
-        let net = init_conv_net("gomoku", 15, 15, 7);
-        let game = boardgame_core::games::gomoku::Gomoku::standard();
-        let s = game.initial();
-        let x = ConvNet::encode(&game, &s);
-        let mut target = vec![0.0f32; 225];
-        target[112] = 1.0;
-        let sm = Sample {
-            enc: x.clone(),
-            target: target.clone(),
-            z: 0.5,
-        };
-        let mut cpu: Vec<Vec<f32>> = grads_of(&net)
-            .iter()
-            .map(|v| vec![0.0; v.len()])
-            .collect();
-        conv_sample_grads(&net, &sm, &mut cpu);
-        let gpu = boardgame_core::conv::gpu::gradients(&g, &net, &x, &target, 0.5).expect("gpu");
-        let eps = 1e-3f32;
-        let mut net_p = net.clone();
-        net_p.set_param(2, 28, net_p.get_param(2, 28) + eps);
-        let mut net_m = net.clone();
-        net_m.set_param(2, 28, net_m.get_param(2, 28) - eps);
-        let fd = (loss_of(&net_p, &x, &target, 0.5) - loss_of(&net_m, &x, &target, 0.5)) / (2.0 * eps);
-        eprintln!("fd28={fd:.6} cpu={:.6} gpu={:.6}", cpu[2][28], gpu[2][28]);
-    }
-
-    #[test]
-    fn gpu_conv_grads_match_cpu() {
-        let g = match boardgame_core::conv::gpu::init() {
-            Some(g) => g,
-            None => {
-                eprintln!("no GPU adapter; skipping parity");
-                return;
-            }
-        };
-        let net = init_conv_net("gomoku", 15, 15, 11);
-        let game = boardgame_core::games::gomoku::Gomoku::standard();
-        // Rich state: on the empty board the uniform input exposes a GPU
-        // backward edge case (see docs/COMPARISON.md); parity is checked on
-        // a position with stones.
-        let mut s = game.initial();
-        for m in [112u32, 113, 97, 98] {
-            s = game.apply(&s, m);
-        }
-        let x = ConvNet::encode(&game, &s);
-        let mut target = vec![0.0f32; game.width() * game.height()];
-        target[112] = 1.0;
-        let sm = Sample {
-            enc: x.clone(),
-            target: target.clone(),
-            z: 0.5,
-        };
-        let mut cpu: Vec<Vec<f32>> = grads_of(&net)
-            .iter()
-            .map(|v| vec![0.0; v.len()])
-            .collect();
-        conv_sample_grads(&net, &sm, &mut cpu);
-        let gpu = boardgame_core::conv::gpu::gradients(&g, &net, &x, &target, 0.5)
-            .expect("gpu gradients");
-        assert_eq!(cpu.len(), gpu.len());
-        // Arbitrate: finite differences on the disputed entries.
-        let eps = 1e-3f32;
-        for (slice, idx) in [(2usize, 9usize), (4, 1), (6, 1)] {
-            let mut net_p = net.clone();
-            net_p.set_param(slice, idx, net_p.get_param(slice, idx) + eps);
-            let mut net_m = net.clone();
-            net_m.set_param(slice, idx, net_m.get_param(slice, idx) - eps);
-            let fd = (loss_of(&net_p, &x, &target, 0.5) - loss_of(&net_m, &x, &target, 0.5)) / (2.0 * eps);
-            eprintln!(
-                "fd slice={slice} idx={idx} fd={fd:.6} cpu={:.6} gpu={:.6}",
-                cpu[slice][idx], gpu[slice][idx]
-            );
-        }
-        let mut report = Vec::new();
-        for (i, (a, b)) in cpu.iter().zip(gpu.iter()).enumerate() {
-            assert_eq!(a.len(), b.len(), "slice {i} length");
-            let mut bad = 0;
-            let mut first = String::new();
-            for (j, (cv, gv)) in a.iter().zip(b.iter()).enumerate() {
-                let tol = 1e-2 * cv.abs().max(1.0);
-                if (cv - gv).abs() >= tol {
-                    bad += 1;
-                    if first.is_empty() {
-                        first = format!("idx {j} cpu={cv:.6} gpu={gv:.6}");
-                    }
-                }
-            }
-            if bad > 0 {
-                report.push(format!("slice {i}: {bad} mismatches, first {first}"));
-            }
-        }
-        for line in &report {
-            eprintln!("parity: {line}");
-        }
-        assert!(report.is_empty(), "gpu/cpu gradient mismatches: {}", report.len());
-    }
-}
-
-/// CE + value-MSE loss used by finite-difference gradient checks.
-fn loss_of(net: &ConvNet, x: &[f32], target: &[f32], z: f32) -> f32 {
-    let (p, v) = net.forward(x);
-    let max = p.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-    let exps: Vec<f32> = p.iter().map(|&l| (l - max).exp()).collect();
-    let sum: f32 = exps.iter().sum();
-    let lse = max + sum.ln();
-    let ce: f32 = target.iter().enumerate().map(|(i, &t)| t * (lse - p[i])).sum::<f32>();
-    ce + (v - z).powi(2)
 }
 
 #[cfg(test)]

@@ -108,3 +108,17 @@ second look (docs/COMPARISON.md). The `az-burn` crate is the burn 0.20.1
 wgpu-backend solution: 6/6 tests, CLI end-to-end on GPU and CPU paths.
 Note: `net::` timing tests occasionally time out under parallel load and
 pass in isolation.
+
+Toolchain and burn migration (item 22, 2027-01-03): rust stable updated 1.91
+-> 1.101.0 via the rsproxy rustup mirror (RUSTUP_DIST_SERVER/RUSTUP_UPDATE_ROOT
+user env fixed to `https://rsproxy.cn` and `https://rsproxy.cn/rustup`).
+Solution A (hand-written wgpu) removed: `gpu` modules in `conv.rs`/`az.rs`,
+the `gpu`/`wgpu` cargo features, GPU gradient dispatch and kernel parity
+tests; CPU trainers and runtime model selection unchanged and still green.
+`az-burn` migrated to burn 0.22.1 runtime-Device API (non-generic modules,
+autodiff as a device decorator, wgpu 30 async adapter probe with a hand-rolled
+block_on): 6/6 tests green including GPU parity on the RTX 3080, CLI
+end-to-end GPU and CPU exports verified against `ConvNet::load` (max diff
+< 4e-8). Dependency notes: direct wgpu pinned to 30 to keep one wgpu/windows
+stack; `cargo update -p windows@0.61.3 --precise 0.62.2` recorded in the
+lock to fix the wgpu-hal 30 dx12 build.

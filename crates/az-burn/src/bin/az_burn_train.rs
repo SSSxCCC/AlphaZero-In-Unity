@@ -2,9 +2,13 @@
 //!
 //! Trains N steps over a replay set (built-in synthetic samples by default,
 //! or a binary replay file), selects the backend (prefer WGPU, fall back to
-//! CPU), exports the trained weights to an AZM2 file via
+//! the Flex CPU device), exports the trained weights to an AZM2 file via
 //! `boardgame_core::conv::ConvNet::save`, then verifies the exported file by
 //! loading it back and comparing forwards within tolerance.
+//!
+//! burn 0.22 runtime-Device design: the backend is a runtime
+//! `burn::tensor::Device` (`Device::wgpu(..)` or `Device::flex()`); training
+//! uses `device.autodiff()` so parameters track gradients.
 
 use std::path::PathBuf;
 
@@ -13,7 +17,7 @@ use az_burn::model::AzConvNet;
 use az_burn::replay;
 use az_burn::train::{train, TrainConfig};
 use boardgame_core::conv::ConvNet;
-use burn::tensor::backend::AutodiffBackend;
+use burn::prelude::{Device, DeviceKind};
 
 struct Args {
     game: String,
@@ -98,10 +102,18 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
-/// Train + export + verify, monomorphized over the backend.
-fn run<B: AutodiffBackend>(args: &Args, kind: BackendKind) -> Result<(), String> {
-    let device = B::Device::default();
-    B::seed(&device, args.seed);
+/// Train + export + verify on the device matching the selected backend kind.
+fn run(args: &Args, kind: BackendKind) -> Result<(), String> {
+    let device = match kind {
+        BackendKind::Gpu => Device::wgpu(DeviceKind::default()).autodiff(),
+        BackendKind::Cpu => Device::flex().autodiff(),
+    };
+    run_on(args, kind, device)
+}
+
+/// Train + export + verify on an explicit (autodiff-enabled) device.
+fn run_on(args: &Args, kind: BackendKind, device: Device) -> Result<(), String> {
+    device.seed(args.seed);
     let cells = args.width * args.height;
 
     let samples = match &args.replay {
@@ -118,7 +130,7 @@ fn run<B: AutodiffBackend>(args: &Args, kind: BackendKind) -> Result<(), String>
         args.height
     );
 
-    let net = AzConvNet::<B>::new_legacy(&device, args.width, args.height);
+    let net = AzConvNet::new_legacy(&device, args.width, args.height);
     let cfg = TrainConfig {
         steps: args.steps,
         lr: args.lr,
@@ -177,19 +189,19 @@ fn main() {
     let result = match kind {
         BackendKind::Gpu => {
             // Any GPU failure (init, forward, or backward panic) falls back
-            // to the CPU backend rather than aborting.
+            // to the CPU Flex device rather than aborting.
             let gpu = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                run::<az_burn::backend::GpuBackend>(&args, kind)
+                run(&args, kind)
             }));
             match gpu {
                 Ok(r) => r,
                 Err(_) => {
                     eprintln!("gpu run panicked; falling back to CPU backend");
-                    run::<az_burn::backend::CpuBackend>(&args, kind)
+                    run_on(&args, kind, Device::flex().autodiff())
                 }
             }
         }
-        BackendKind::Cpu => run::<az_burn::backend::CpuBackend>(&args, kind),
+        BackendKind::Cpu => run(&args, kind),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");
