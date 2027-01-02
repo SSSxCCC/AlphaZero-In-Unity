@@ -881,7 +881,7 @@ async fn housekeeping_loop(
         // than us is announcing again (the dropped host returned), rejoin it
         // and demote. connect_client_loop demotes on Welcome.
         if is_host && promoted && other_host.is_some() && !rejoin_pending {
-            let target = other_host.unwrap();
+            let target = *other_host.as_ref().unwrap();
             let inner2 = inner.clone();
             let inner3 = inner.clone();
             let ev2 = ev.clone();
@@ -899,8 +899,15 @@ async fn housekeeping_loop(
         }
         // Election: lowest live peer id takes over hosting. We are always
         // alive, so the list is seeded with our own id. Skipped while we
-        // already hold a client link (a returned host we rejoined).
-        if !is_host && !has_client && (was_connected || seen_host) && min_alive == Some(my) {
+        // already hold a client link (a returned host we rejoined), and
+        // while another host is still announcing (otherwise two clients on
+        // the same LAN both end up hosting and neither shows a join list).
+        if !is_host
+            && !has_client
+            && other_host.is_none()
+            && (was_connected || seen_host)
+            && min_alive == Some(my)
+        {
             {
                 let mut g = inner.lock().unwrap();
                 g.is_host = true;
@@ -1608,6 +1615,35 @@ mod tests {
         host.leave();
         wait_for(|| (!peer.connected_to_host()).then_some(())).await;
         assert!(!peer.connected_to_host());
+
+        host.leave();
+        peer.leave();
+    }
+
+    #[tokio::test]
+    async fn peer_not_promoted_while_host_announces() {
+        // Two clients on one LAN: the lower peer id must not self-promote
+        // while another host is still announcing, otherwise both end up
+        // hosting and neither shows a join list.
+        let host = RoomClient::new(50, "H6".to_string(), "no-double-host".to_string());
+        let peer = RoomClient::new(40, "P6".to_string(), "no-double-host".to_string());
+        host.enter();
+        host.create_room();
+        peer.enter();
+
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        assert_eq!(hosts.peer_id, 50);
+        // Span several election ticks.
+        for _ in 0..3 {
+            tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
+        }
+        assert!(!peer.is_host(), "peer must stay a client while the host lives");
+        assert_eq!(peer.discovered_hosts().len(), 1);
+        assert_eq!(host.connected_peers().len(), 0);
+
+        peer.join(hosts.peer_id);
+        wait_for(|| (!host.connected_peers().is_empty()).then_some(())).await;
+        assert_eq!(host.connected_peers().len(), 1);
 
         host.leave();
         peer.leave();
