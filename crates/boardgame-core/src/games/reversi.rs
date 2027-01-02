@@ -120,9 +120,11 @@ impl Game for Reversi {
         }
         let mut history = s.history.clone();
         history.push(m);
+        // Hand over to the other side; if they have no move, `normalize`
+        // flips back so the same side plays again (pass rule).
         GameState {
             board,
-            to_move: s.to_move,
+            to_move: if s.to_move == 1 { 2 } else { 1 },
             history,
         }
     }
@@ -263,6 +265,9 @@ mod tests {
         assert_eq!(child.board[m as usize], 1);
         assert_eq!(child.board[g.cell(4, 5)], 1); // flipped
         assert_eq!(child.history, vec![m]);
+        assert_eq!(child.to_move, 2);
+        // Normalized: white has a move, so the side stays 2.
+        assert_eq!(g.normalize(&child).to_move, 2);
     }
 
     #[test]
