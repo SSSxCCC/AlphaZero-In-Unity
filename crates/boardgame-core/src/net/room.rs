@@ -3,7 +3,7 @@
 //! UI (or a headless server) drains.
 
 use std::collections::{HashMap, HashSet};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1136,6 +1136,17 @@ async fn handle_host_conn(
     }
 }
 
+/// Loopback fallback for announced IPs that are not directly reachable
+/// because the host lives behind a NAT to this machine (emulator slirp).
+/// Loopback addresses need no fallback.
+fn fallback_target(ip: IpAddr, port: u16) -> Option<SocketAddr> {
+    if ip.is_loopback() {
+        None
+    } else {
+        Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))
+    }
+}
+
 async fn connect_client_loop(
     inner: Arc<Mutex<Inner>>,
     ev: mpsc::UnboundedSender<NetEvent>,
@@ -1146,7 +1157,21 @@ async fn connect_client_loop(
 ) -> bool {
     let target = SocketAddr::new(addr.ip(), port);
     let stream = TcpStream::connect(target).await;
-    let Ok(stream) = stream else { return false };
+    let stream = match stream {
+        Ok(s) => s,
+        // The announced IP can be NATed to this very machine: the Android
+        // emulator's slirp forwards the guest's announce with the host's own
+        // LAN IP as source, so a client on the host machine dials an address
+        // where nothing listens. The room's TCP port on this machine (reached
+        // e.g. via `adb forward tcp:<p> tcp:<p>`) is the reachable path.
+        Err(_) => match fallback_target(addr.ip(), port) {
+            Some(f) => match TcpStream::connect(f).await {
+                Ok(s) => s,
+                Err(_) => return false,
+            },
+            None => return false,
+        },
+    };
     let my_gen = {
         let mut g = inner.lock().unwrap();
         g.was_connected = true;
@@ -1253,6 +1278,15 @@ async fn connect_client_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_target_only_for_non_loopback() {
+        assert_eq!(
+            fallback_target(IpAddr::V4(Ipv4Addr::new(192, 168, 31, 34)), 45679),
+            Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 45679))
+        );
+        assert_eq!(fallback_target(IpAddr::V4(Ipv4Addr::LOCALHOST), 45679), None);
+    }
 
     async fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
         for _ in 0..200 {

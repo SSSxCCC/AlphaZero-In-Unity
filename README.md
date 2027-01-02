@@ -122,9 +122,13 @@ Windows + Android 一等支持；静止画面天然省电。
   slirp 下组播发现/加入/对弈全部走通（真机同网段实测亦通过）。
   主机 TCP 监听优先固定端口 45679（被占才回落临时端口），房间页"按地址连接"
   走该端口的直连 TCP（`join_by_address`），NAT 后发现包丢失时仍可手动加入。
+  模拟器（slirp）当主机：guest 的公告被 slirp NAT 成宿主机 LAN IP，而主机 TCP
+  端口在 guest 里，同机客户机直连该 IP 必失败、报"主机未响应"；客户机现在直连
+  失败时回落 `127.0.0.1:同端口`，配合 `adb forward tcp:45679 tcp:45679` 即可加入
+  （实测模拟器主机 + Windows 客户机加入、开局、双向走子全通）。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
-- 测试：Rust 18 项 + Flutter 7 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
+- 测试：Rust 38 项 + Flutter 10 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
 
 ## AI 算法路线
 
