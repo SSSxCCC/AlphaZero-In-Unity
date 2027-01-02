@@ -7,7 +7,11 @@ import 'bridge/api.dart';
 abstract class BoardSession {
   Future<Snapshot> snapshot();
   Future<Snapshot?> playHuman(int m);
-  Future<Snapshot?> playAi(Difficulty difficulty);
+
+  /// AI move for the selected AI id (see `aiOptions`): rule ids keep the
+  /// difficulty behaviour, `"az"` uses the trained AlphaZero net.
+  Future<Snapshot?> playAiSpec(String id);
+
   Future<Snapshot> reset();
 
   /// Overwrite state from a peer snapshot (reconnect / desync recovery).
@@ -27,8 +31,7 @@ class RustBoardSession implements BoardSession {
   Future<Snapshot?> playHuman(int m) => _session.playHuman(m: m);
 
   @override
-  Future<Snapshot?> playAi(Difficulty difficulty) =>
-      _session.playAi(difficulty: difficulty);
+  Future<Snapshot?> playAiSpec(String id) => _session.playAiSpec(id: id);
 
   @override
   Future<Snapshot> reset() => _session.reset();

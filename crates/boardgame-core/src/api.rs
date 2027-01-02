@@ -42,6 +42,61 @@ pub struct MoveMark {
     pub cell: u32,
 }
 
+/// One entry of the AI selector. The old difficulty dropdown became an AI
+/// picker: rule-based search keeps its easy/normal/hard labels plus the
+/// algorithm it is built on, and a trained AlphaZero net is appended when a
+/// model file exists for the game.
+#[frb]
+pub struct AiOption {
+    pub id: String,
+    pub label: String,
+    pub algorithm: String,
+}
+
+/// AI options for a game: rule search (always) + AlphaZero (when a model
+/// file is present). Models are not in git, so builds without one simply
+/// list the rule-based AIs. Selector ids: `rule:easy`, `rule:normal`,
+/// `rule:hard`, `az`.
+#[frb]
+pub fn ai_options(game: String) -> Vec<AiOption> {
+    let mut out = vec![
+        AiOption {
+            id: "rule:easy".to_string(),
+            label: "Easy".to_string(),
+            algorithm: "Alpha-Beta search".to_string(),
+        },
+        AiOption {
+            id: "rule:normal".to_string(),
+            label: "Normal".to_string(),
+            algorithm: "Alpha-Beta search".to_string(),
+        },
+        AiOption {
+            id: "rule:hard".to_string(),
+            label: "Hard".to_string(),
+            algorithm: "Alpha-Beta search".to_string(),
+        },
+    ];
+    if crate::az::AzNet::find(&game).is_some() {
+        out.push(AiOption {
+            id: "az".to_string(),
+            label: "AlphaZero".to_string(),
+            algorithm: "AlphaZero (MCTS + policy/value net)".to_string(),
+        });
+    }
+    out
+}
+
+/// Parse a selector id into a [`Difficulty`]; unknown ids fall back to
+/// normal so a stale selection can never crash the session.
+#[frb]
+pub fn difficulty_for_id(id: String) -> Difficulty {
+    match id.as_str() {
+        "rule:easy" => Difficulty::Easy,
+        "rule:hard" => Difficulty::Hard,
+        _ => Difficulty::Normal,
+    }
+}
+
 /// Builds the (rules, evaluator) pair for a registered game name.
 fn build_game(name: &str) -> (Box<dyn Game>, Box<dyn Evaluator>) {
     match name {
@@ -80,26 +135,31 @@ pub struct GameSession {
     eval: Box<dyn Evaluator>,
     state: GameState,
     seed: u64,
-    /// Index by seat: last move cell (0 = none yet). Drives UI markers.
+    /// Index by seat: last move cell (`u32::MAX` = none yet; cell 0 is a
+    /// legal cell so 0 cannot be the sentinel). Drives UI markers.
     last_by_seat: Vec<u32>,
+    /// Trained AlphaZero net for this game, when a model file exists.
+    az_net: Option<crate::az::AzNet>,
 }
 
 impl GameSession {
     pub fn new(game: String) -> Self {
         let (g, e) = build_game(&game);
         let state = g.initial();
+        let az_net = crate::az::AzNet::find(&game).map(|(_, net)| net);
         Self {
             game: g,
             eval: e,
             state,
             seed: 0x5eed,
-            last_by_seat: vec![0; 3],
+            last_by_seat: vec![u32::MAX; 3],
+            az_net,
         }
     }
 
     pub fn reset(&mut self) -> Snapshot {
         self.state = self.game.initial();
-        self.last_by_seat = vec![0; 3];
+        self.last_by_seat = vec![u32::MAX; 3];
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         self.snapshot()
     }
@@ -125,7 +185,7 @@ impl GameSession {
                     seat,
                     cell: self.last_by_seat[seat as usize],
                 })
-                .filter(|m| m.cell != 0)
+                .filter(|m| m.cell != u32::MAX)
                 .collect(),
             win_cells: self
                 .game
@@ -156,6 +216,19 @@ impl GameSession {
     /// Async on purpose: the search runs on a frb worker thread so the UI
     /// isolate is never blocked, even for deep (Expert) searches.
     pub async fn play_ai(&mut self, difficulty: Difficulty) -> Option<Snapshot> {
+        let id = match difficulty {
+            Difficulty::Easy => "rule:easy",
+            Difficulty::Hard => "rule:hard",
+            _ => "rule:normal",
+        };
+        self.play_ai_spec(id.to_string()).await
+    }
+
+    /// Computes and applies a move for the selected AI id (see
+    /// [`ai_options`]). Rule ids keep the old difficulty behaviour; `"az"`
+    /// runs PUCT over the trained net and falls back to rule/normal when no
+    /// model file exists.
+    pub async fn play_ai_spec(&mut self, id: String) -> Option<Snapshot> {
         self.state = normalize_state(self.game.as_ref(), &self.state);
         if self.game.is_terminal(&self.state).is_some() {
             return None;
@@ -164,14 +237,40 @@ impl GameSession {
             .seed
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        let m = if self.game.name() == "gomoku" {
-            ai::gomoku_ai_move(&Gomoku::standard(), &self.state, difficulty, self.seed)?
+        let m = if id == "az" {
+            match self.az_net.clone() {
+                Some(net) => {
+                    let eval = crate::az::NetEval {
+                        net: &net,
+                        game: self.game.as_ref(),
+                    };
+                    let cfg = crate::az::AzConfig {
+                        iterations: 160,
+                        dirichlet_alpha: 0.0,
+                        dirichlet_eps: 0.0,
+                        seed: self.seed,
+                        ..Default::default()
+                    };
+                    crate::az::search(self.game.as_ref(), &self.state, &eval, &cfg)
+                        .first()
+                        .map(|r| r.m)?
+                }
+                None => self.rule_move(Difficulty::Normal)?,
+            }
         } else {
-            ai::search_move(self.game.as_ref(), self.eval.as_ref(), &self.state, difficulty, self.seed)?
+            self.rule_move(difficulty_for_id(id))?
         };
         self.last_by_seat[self.state.to_move as usize] = m;
         self.state = self.game.apply(&self.state, m);
         Some(self.snapshot())
+    }
+
+    fn rule_move(&self, difficulty: Difficulty) -> Option<u32> {
+        if self.game.name() == "gomoku" {
+            ai::gomoku_ai_move(&Gomoku::standard(), &self.state, difficulty, self.seed)
+        } else {
+            ai::search_move(self.game.as_ref(), self.eval.as_ref(), &self.state, difficulty, self.seed)
+        }
     }
 
     /// Restores the position from a snapshot (resync after reconnect or
@@ -323,9 +422,26 @@ pub fn default_difficulty() -> Difficulty {
     Difficulty::Normal
 }
 
+/// Inject the directory holding trained AlphaZero models (mobile startup
+/// copies bundled assets there before creating sessions).
+#[frb]
+pub fn set_models_dir(path: String) {
+    crate::az::set_models_dir(std::path::PathBuf::from(path));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_marks_cell_zero_as_last_move() {
+        // Cell index 0 is a legal cell; the sentinel must not swallow it.
+        let mut s = GameSession::new("gomoku".to_string());
+        let snap = s.play_human(0).unwrap();
+        assert_eq!(snap.last_moves.len(), 1);
+        assert_eq!(snap.last_moves[0].seat, 1);
+        assert_eq!(snap.last_moves[0].cell, 0);
+    }
 
     #[test]
     fn session_tracks_last_moves_per_seat() {

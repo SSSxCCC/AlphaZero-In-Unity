@@ -11,6 +11,7 @@ mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. */
 
 pub mod ai;
 pub mod alphabeta;
+pub mod az;
 pub mod api;
 pub mod game;
 pub mod games;

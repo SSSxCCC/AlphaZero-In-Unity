@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'bridge/ai.dart';
 import 'bridge/api.dart';
 import 'session.dart';
 
@@ -17,8 +16,9 @@ class FakeBoardSession implements BoardSession {
   int toMove = 1;
   String? outcome;
   final Random rng = Random(1);
-  /// Last move cell per seat (index 0 unused), mirrors the Rust session.
-  final List<int> lastBySeat = [0, 0, 0];
+  /// Last move cell per seat (index 0 unused, -1 = none), mirrors the Rust
+  /// session; cell 0 is a legal cell so 0 cannot be the sentinel.
+  final List<int> lastBySeat = [-1, -1, -1];
   /// Winning line cells, mirrors the Rust session's win_cells.
   Uint32List winCellsList = Uint32List(0);
 
@@ -34,7 +34,7 @@ class FakeBoardSession implements BoardSession {
         hash: BigInt.zero,
         lastMoves: [
           for (int seat = 1; seat <= 2; seat++)
-            if (lastBySeat[seat] != 0) MoveMark(seat: seat, cell: lastBySeat[seat]),
+            if (lastBySeat[seat] >= 0) MoveMark(seat: seat, cell: lastBySeat[seat]),
         ],
         winCells: winCellsList,
       );
@@ -52,7 +52,7 @@ class FakeBoardSession implements BoardSession {
   }
 
   @override
-  Future<Snapshot?> playAi(Difficulty difficulty) async {
+  Future<Snapshot?> playAiSpec(String id) async {
     if (outcome != null) return null;
     if (aiDelay > Duration.zero) await Future.delayed(aiDelay);
     if (outcome != null) return null;
@@ -74,7 +74,7 @@ class FakeBoardSession implements BoardSession {
     board.fillRange(0, board.length, 0);
     toMove = 1;
     outcome = null;
-    lastBySeat.setRange(0, 3, [0, 0, 0]);
+    lastBySeat.setRange(0, 3, [-1, -1, -1]);
     winCellsList = Uint32List(0);
     return snapshot();
   }

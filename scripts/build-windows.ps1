@@ -21,4 +21,14 @@ $dir = "$root\app\build\windows\x64\runner\Release"
 Get-Process boardgame -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 Copy-Item "$root\target\release\boardgame_core.dll" $dir -Force
+
+# Optional AI models: bundle when trained models exist, skip when not.
+$models = Get-ChildItem "$root\models" -Filter *.bin -ErrorAction SilentlyContinue
+if ($models) {
+    New-Item -ItemType Directory -Force -Path "$dir\models" | Out-Null
+    Copy-Item "$root\models\*.bin" "$dir\models\" -Force
+    Write-Host "bundled $($models.Count) AI model(s)"
+} else {
+    Write-Host "no AI models; app lists rule AIs only"
+}
 Write-Host "done: $dir\boardgame.exe"

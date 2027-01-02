@@ -61,6 +61,7 @@ adb -s 192.168.31.149:41487 shell am force-stop com.sssxccc.boardgame
 | 17 | 返回对局 | 局中回房间页再返回，棋盘不变 | 局中返回再返回 | e2e |
 | 18 | AI 合法与可复现 | 各难度返回合法着法；同 seed 可复现 | 各难度自对弈 | Rust 单元 |
 | 19 | 通用 UI 反馈 | 每方最后落子有圆环标记；落子/翻子有动画（黑白棋翻子可读为"对方落子+我方翻子"）；终局高亮胜利连线（五子棋 5 格/四子棋 4 格） | 三棋人机+联机各走几步截图核对 | e2e + `boardDiff` 单测 |
+| 20 | AlphaZero 工作流 | 训练导出模型可被运行时加载；checkpoint 续训续接迭代计数；搜索着法合法且策略份额归一；AI 选择器在有模型时出现 AlphaZero 项并标注算法 | `cargo test -p az-core`（导出+续训）、`boardgame-core` az/api 单测、e2e 选择器截图 | Rust 单元 + e2e |
 
 ## 新增棋类后的回归流程
 
@@ -84,6 +85,12 @@ adb -s 192.168.31.149:41487 shell am force-stop com.sssxccc.boardgame
 UI 反馈回归（条目 19，2027-01-02）：黑白棋人机 e2e 截帧确认翻子挤压动画中间帧
 与双方最后落子青环；五子棋人机 e2e 截帧确认终局黄色高亮胜利连线（AI 斜线五连）
 与双方最后落子青环。`boardDiff` 单测 + `api` 会话单测（`session_tracks_last_moves_per_seat`、
-`session_reports_win_line_and_markers_for_all_games`）覆盖逻辑层。
-环境注意：跑全量/座位测试前需停掉两端设备上的应用（残留房间主机经 adb forward
-应答会造成选举假红），见上文清场步骤。
+`session_reports_win_line_and_markers_for_all_games`、`session_marks_cell_zero_as_last_move`）
+覆盖逻辑层。环境注意：跑全量/座位测试前需停掉两端设备上的应用（残留房间主机经
+adb forward 应答会造成选举假红），见上文清场步骤。
+
+AlphaZero 回归（条目 20，2027-01-02）：`az-core` 单测覆盖训练导出模型与
+checkpoint 续训；`az` 单测覆盖模型文件往返与搜索合法性/策略归一；e2e 确认
+AI 选择器列出规则三档 + AlphaZero（标注算法名）且选中后推理应答正常。
+已知坑：cell 索引 0 与"无最后落子"哨兵冲突曾使角上落子无环，已改 `u32::MAX`
+哨兵并加单测。

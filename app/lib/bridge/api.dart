@@ -9,7 +9,19 @@ import 'net/room.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_game`, `normalize_state`
+// These functions are ignored because they are not marked as `pub`: `build_game`, `normalize_state`, `rule_move`
+
+/// AI options for a game: rule search (always) + AlphaZero (when a model
+/// file is present). Models are not in git, so builds without one simply
+/// list the rule-based AIs. Selector ids: `rule:easy`, `rule:normal`,
+/// `rule:hard`, `az`.
+Future<List<AiOption>> aiOptions({required String game}) =>
+    RustLib.instance.api.crateApiAiOptions(game: game);
+
+/// Parse a selector id into a [`Difficulty`]; unknown ids fall back to
+/// normal so a stale selection can never crash the session.
+Future<Difficulty> difficultyForId({required String id}) =>
+    RustLib.instance.api.crateApiDifficultyForId(id: id);
 
 /// Registered games (for the future game-select screen).
 Future<List<String>> gameList() => RustLib.instance.api.crateApiGameList();
@@ -17,6 +29,11 @@ Future<List<String>> gameList() => RustLib.instance.api.crateApiGameList();
 /// Default difficulty for new sessions.
 Future<Difficulty> defaultDifficulty() =>
     RustLib.instance.api.crateApiDefaultDifficulty();
+
+/// Inject the directory holding trained AlphaZero models (mobile startup
+/// copies bundled assets there before creating sessions).
+Future<void> setModelsDir({required String path}) =>
+    RustLib.instance.api.crateApiSetModelsDir(path: path);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameSession>>
 abstract class GameSession implements RustOpaqueInterface {
@@ -30,6 +47,12 @@ abstract class GameSession implements RustOpaqueInterface {
   /// Async on purpose: the search runs on a frb worker thread so the UI
   /// isolate is never blocked, even for deep (Expert) searches.
   Future<Snapshot?> playAi({required Difficulty difficulty});
+
+  /// Computes and applies a move for the selected AI id (see
+  /// [`ai_options`]). Rule ids keep the old difficulty behaviour; `"az"`
+  /// runs PUCT over the trained net and falls back to rule/normal when no
+  /// model file exists.
+  Future<Snapshot?> playAiSpec({required String id});
 
   /// Applies a human move. Returns the new snapshot, or `None` if illegal
   /// or the game is already over.
@@ -120,6 +143,34 @@ abstract class NetGame implements RustOpaqueInterface {
 
   /// Host only: start the game for everyone.
   Future<void> startGame();
+}
+
+/// One entry of the AI selector. The old difficulty dropdown became an AI
+/// picker: rule-based search keeps its easy/normal/hard labels plus the
+/// algorithm it is built on, and a trained AlphaZero net is appended when a
+/// model file exists for the game.
+class AiOption {
+  final String id;
+  final String label;
+  final String algorithm;
+
+  const AiOption({
+    required this.id,
+    required this.label,
+    required this.algorithm,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ label.hashCode ^ algorithm.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiOption &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label &&
+          algorithm == other.algorithm;
 }
 
 /// One seat's most recent move: who played and on which cell/column.

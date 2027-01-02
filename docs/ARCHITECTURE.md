@@ -112,6 +112,25 @@ Flutter 侧：
 难度档位 `Difficulty`（简单/普通/困难/专家）= 搜索深度 + seed 随机性；seed 由会话
 LCG 推进，保证测试与回放可复现。
 
+### AlphaZero 工作流（`crates/az-core`）
+
+纯 Rust、无外部深度学习框架：网络为手写 f32 小模型（输入=双方棋子两平面，
+单 ReLU 隐层，策略头按格输出 + 价值头 tanh），运行时与训练共用
+`boardgame_core::az::AzNet` 的模型文件（magic `AZM1`：JSON 头 + f32 小端数组）。
+
+- **训练**（`az-core::train`，CLI `az-train`）：PUCT 自对弈（根节点 Dirichlet 噪声）
+  → 回放缓冲 → 手写 Adam 小批训练 → holdout 对局（对当前最优/规则 AI）胜率评估；
+  胜率创新高才更新"最优"，连续 `patience` 次无提升早停（防过拟合），
+  每轮写 checkpoint（`AZC1`：元数据 + 权重 + Adam 一/二阶矩）支持断点续训。
+- **运行时**：`GameSession::play_ai_spec(id)`；`id == "az"` 时对训练模型跑 PUCT，
+  模型缺失自动回落规则 AI；`ai_options(game)` 列出规则档 + AlphaZero（有模型才出现），
+  UI 选择器按 `label · algorithm` 显示。
+- **模型分发**：`models/` 不入库；打包脚本有模型则捆绑（Windows 放 exe 旁 `models/`、
+  Android 进 `app/assets/models`），启动时 Dart 把资产拷到可写目录并
+  `set_models_dir` 注入；无模型照常打包，AI 列表只剩规则 AI。
+- **设备**：推理接口预留 GPU 优先 / CPU 回退（`forward_preferring_gpu`）；
+  训练当前为 CPU f32（小网络足够），GPU 训练路径留待显存充裕时启用。
+
 ## 测试架构
 
 - Rust 单元：规则契约（合法走法/终局/哈希确定性）、评估器、AI 合法性与可复现。

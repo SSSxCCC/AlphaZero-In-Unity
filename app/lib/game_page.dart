@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'bridge/ai.dart';
 import 'bridge/api.dart';
 import 'net_session.dart';
 import 'session.dart';
@@ -54,7 +53,14 @@ class _GomokuPageState extends State<GomokuPage>
   /// Net play only: false while the opponent's link is down (reconnecting).
   bool _online = true;
   Timer? _onlinePoll;
-  Difficulty _difficulty = Difficulty.normal;
+  /// Selected AI id (see `aiOptions`); the difficulty dropdown became an AI
+  /// picker so rule search and the AlphaZero net can be chosen side by side.
+  String _aiId = 'rule:normal';
+  List<AiOption> _aiOptions = const [
+    AiOption(id: 'rule:easy', label: 'Easy', algorithm: 'Alpha-Beta search'),
+    AiOption(id: 'rule:normal', label: 'Normal', algorithm: 'Alpha-Beta search'),
+    AiOption(id: 'rule:hard', label: 'Hard', algorithm: 'Alpha-Beta search'),
+  ];
   final GlobalKey _boxKey = GlobalKey();
   /// Previously rendered board; diffed against new snapshots so the UI can
   /// animate drops and reversi-style flips instead of snapping silently.
@@ -74,6 +80,33 @@ class _GomokuPageState extends State<GomokuPage>
     _init();
     if (widget.externalUpdates != null) {
       widget.externalUpdates!.addListener(_onExternal);
+    } else {
+      _loadAiOptions();
+    }
+  }
+
+  /// Selector ids with Chinese labels; unknown ids keep the Rust label.
+  static const Map<String, String> _aiZh = {
+    'rule:easy': '简单',
+    'rule:normal': '普通',
+    'rule:hard': '困难',
+    'az': 'AlphaZero',
+  };
+
+  String _aiLabel(AiOption o) => _aiZh[o.id] ?? o.label;
+
+  /// Pull the AI list from the Rust core: rule options always, plus the
+  /// AlphaZero entry when a trained model file exists for this game. Falls
+  /// back to the built-in list when the Rust library is not initialised
+  /// (widget tests) so the page stays usable.
+  Future<void> _loadAiOptions() async {
+    try {
+      final opts = await aiOptions(game: widget.game);
+      if (opts.isNotEmpty && mounted) {
+        setState(() => _aiOptions = opts);
+      }
+    } catch (_) {
+      // keep the built-in list
     }
   }
 
@@ -168,7 +201,7 @@ class _GomokuPageState extends State<GomokuPage>
     // (it runs on a Rust worker thread, so the UI stays responsive).
     _setSnap(snap);
     if (widget.externalUpdates == null && snap.outcome == null && snap.toMove == 2) {
-      final ai = await session.playAi(_difficulty);
+      final ai = await session.playAiSpec(_aiId);
       if (ai != null) snap = ai;
     }
     if (!mounted) return;
@@ -207,20 +240,18 @@ class _GomokuPageState extends State<GomokuPage>
         title: Text('${widget.titlePrefix} · $_status'),
         actions: [
           if (_snap != null && widget.externalUpdates == null)
-            DropdownButton<Difficulty>(
-              value: _difficulty,
+            DropdownButton<String>(
+              value: _aiId,
               dropdownColor: Colors.grey[850],
               underline: const SizedBox(),
               onChanged: _busy
                   ? null
-                  : (d) {
-                      if (d != null) setState(() => _difficulty = d);
+                  : (id) {
+                      if (id != null) setState(() => _aiId = id);
                     },
-              items: const [
-                DropdownMenuItem(value: Difficulty.easy, child: Text('简单')),
-                DropdownMenuItem(value: Difficulty.normal, child: Text('普通')),
-                DropdownMenuItem(value: Difficulty.hard, child: Text('困难')),
-                DropdownMenuItem(value: Difficulty.expert, child: Text('专家')),
+              items: [
+                for (final o in _aiOptions)
+                  DropdownMenuItem(value: o.id, child: Text('${_aiLabel(o)} · ${o.algorithm}')),
               ],
             ),
           IconButton(

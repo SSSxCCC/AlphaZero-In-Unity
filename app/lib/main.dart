@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bridge/api.dart' show setModelsDir;
 import 'bridge/frb_generated.dart';
 import 'main_menu.dart';
 
@@ -15,7 +17,33 @@ Future<void> main() async {
     runApp(_InitErrorApp(error: '$e'));
     return;
   }
+  await _bundleModels();
   runApp(const BoardGameApp());
+}
+
+/// Copy any bundled AlphaZero models (assets/models/az-*.bin, present only
+/// when the build picked them up) into a writable directory and point the
+/// Rust core at it. Missing models are fine: the UI then lists only the
+/// rule-based AIs.
+Future<void> _bundleModels() async {
+  try {
+    final dir = Directory('${Directory.systemTemp.path}boardgame_models');
+    await dir.create(recursive: true);
+    for (final game in ['gomoku', 'connect4', 'reversi']) {
+      try {
+        final data = await rootBundle.load('assets/models/az-$game.bin');
+        final file = File('${dir.path}${Platform.pathSeparator}az-$game.bin');
+        await file.writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+      } catch (_) {
+        // no bundled model for this game
+      }
+    }
+    await setModelsDir(path: dir.path);
+  } catch (_) {
+    // keep default search paths
+  }
 }
 
 String _nativeLibName() {

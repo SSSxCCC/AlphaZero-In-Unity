@@ -82,7 +82,15 @@ Windows + Android 一等支持；静止画面天然省电。
   协议、选举与恢复细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 - 自对弈冒烟程序：`cargo run --release -p boardgame-core --bin selfplay`
 - 无头联机服务器冒烟：`cargo run -p boardgame-core --bin net_server`
-- 测试：Rust 52 项 + Flutter 10 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
+- **通用 UI 反馈**：落子/翻子动画（黑白棋翻子可读为"对方落子+我方翻子"）、
+  每方最后落子青环标记、终局胜利连线高亮（`Game::win_line` 驱动，全棋类通用）
+- **纯 Rust AlphaZero 工作流（`crates/az-core`）**：手写 f32 策略/价值小网络 +
+  PUCT 自对弈 + Adam 回放训练；checkpoint 断点续训；holdout 对局自动选最优、
+  停滞早停防过拟合；模型导出为 `models/az-<game>.bin`（不入库），打包脚本
+  有模型则捆绑（Windows 放 exe 旁、Android 进 assets），无模型照常打包、
+  AI 列表只剩规则 AI。难度选择器升级为 **AI 选择器**（规则档 + AlphaZero，
+  每项标注算法名）。训练：`cargo run -p az-core --bin az-train -- --game gomoku`
+- 测试：Rust 56 项 + Flutter 13 项（含双实例局域网集成测试与真实 Rust 桥接测试），全部通过
 
 ## AI 算法路线
 
@@ -90,7 +98,9 @@ Windows + Android 一等支持；静止画面天然省电。
 
 1. **小棋盘可解类**（四子棋/黑白棋等）：alpha-beta + 置换表 + 残局库，免训练
 2. **中等复杂度**（象棋/国际象棋等）：改良 AlphaZero（PUCTSB、树复用、对称增强、
-   内置置换表），burn/candle 训练
+   内置置换表）。**已落地纯 Rust 最小版**：`crates/az-core` 自对弈训练工作流
+   （手写 f32 网络 + Adam，checkpoint 续训 + 自动最优 + 防过拟合早停），
+   运行时 PUCT 推理（GPU 优先、CPU 回退的接口已留）
 3. **带运气类**（Ludo/双陆棋等）：MCTS chance node + rollout
 
 ## 路线图
@@ -112,8 +122,11 @@ Windows + Android 一等支持；静止画面天然省电。
 - [ ] 跨 NAT 联机：WebRTC data channel（STUN/TURN）或 QUIC 打洞 + 中继兜底
 - [x] Android 打包脚本（一键 cargo-ndk + flutter build apk，并入 `scripts/build-all.ps1`）
 - [ ] 通用 MCTS 树复用与多线程
-- [ ] 四子棋、黑白棋规则接入
-- [ ] 训练管线（自对弈数据生成 → burn 训练 → 权重加载）
+- [x] 四子棋、黑白棋规则接入
+- [x] 训练管线（自对弈数据生成 → 手写 f32 Adam 训练 → checkpoint 续训 →
+      权重导出加载；模型不入库、打包容忍缺失）
+- [x] AI 选择器（难度选择升级：规则档 + AlphaZero，标注算法名）
+- [x] 通用 UI 反馈（翻子/落子动画、最后落子标记、胜利连线高亮）
 
 ## 开发命令
 

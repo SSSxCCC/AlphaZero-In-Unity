@@ -33,7 +33,7 @@ class NetBoardSession implements BoardSession {
 
   /// No AI in network mode.
   @override
-  Future<Snapshot?> playAi(Difficulty difficulty) async => null;
+  Future<Snapshot?> playAiSpec(String id) async => null;
 
   @override
   Future<Snapshot> reset() async {

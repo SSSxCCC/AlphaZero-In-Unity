@@ -20,6 +20,16 @@ cargo ndk -t x86_64 -o "..\..\app\android\app\src\main\jniLibs" build --release
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "cargo ndk x86_64 failed" }
 Pop-Location
 
+Write-Host "== 2.5/3 AI models (optional) =="
+New-Item -ItemType Directory -Force -Path "$root\app\assets\models" | Out-Null
+$models = Get-ChildItem "$root\models" -Filter *.bin -ErrorAction SilentlyContinue
+if ($models) {
+    Copy-Item "$root\models\*.bin" "$root\app\assets\models\" -Force
+    Write-Host "bundled $($models.Count) AI model(s) into APK assets"
+} else {
+    Write-Host "no AI models; APK will list rule AIs only"
+}
+
 Write-Host "== 3/3 Android APK =="
 Push-Location "$root\app"
 flutter build apk --release
