@@ -94,3 +94,17 @@ checkpoint 续训；`az` 单测覆盖模型文件往返与搜索合法性/策略
 AI 选择器列出规则三档 + AlphaZero（标注算法名）且选中后推理应答正常。
 已知坑：cell 索引 0 与"无最后落子"哨兵冲突曾使角上落子无环，已改 `u32::MAX`
 哨兵并加单测。
+Legacy conv network restoration (item 21, 2027-01-02): new `conv.rs` in
+boardgame-core restores the old project's legacy-scale network (3x3 conv
+trunk 32/64/128 + 1x1 policy conv -> FC over cells + 1x1 value conv ->
+FC(64) -> FC(1) tanh, four input planes) in an AZM2 container; `conv_train.rs`
+in az-core adds CPU backprop, self-play, Adam, checkpoint resume and the
+overfit guard, exposed via `az-train --conv`; the runtime GameSession picks
+AZM2 (conv) or AZM1 (MLP) automatically. GPU (wgpu feature): forward and
+backward kernels verified against CPU — forward parity relative 1e-4,
+gradient parity exact on positions with stones; CPU backprop checked against
+finite differences. Known edge case: GPU backward on the empty board needs a
+second look (docs/COMPARISON.md). The `az-burn` crate is the burn 0.20.1
+wgpu-backend solution: 6/6 tests, CLI end-to-end on GPU and CPU paths.
+Note: `net::` timing tests occasionally time out under parallel load and
+pass in isolation.

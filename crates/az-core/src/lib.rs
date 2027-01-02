@@ -11,3 +11,4 @@
 //! the best net to `models/az-<game>.bin` for the runtime.
 
 pub mod train;
+pub mod conv_train;

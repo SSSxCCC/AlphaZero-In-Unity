@@ -140,6 +140,8 @@ pub struct GameSession {
     last_by_seat: Vec<u32>,
     /// Trained AlphaZero net for this game, when a model file exists.
     az_net: Option<crate::az::AzNet>,
+    /// Legacy-scale conv net for this game (AZM2), when a model file exists.
+    conv_net: Option<crate::conv::ConvNet>,
 }
 
 impl GameSession {
@@ -147,6 +149,7 @@ impl GameSession {
         let (g, e) = build_game(&game);
         let state = g.initial();
         let az_net = crate::az::AzNet::find(&game).map(|(_, net)| net);
+        let conv_net = crate::conv::ConvNet::find(&game).map(|(_, net)| net);
         Self {
             game: g,
             eval: e,
@@ -154,6 +157,7 @@ impl GameSession {
             seed: 0x5eed,
             last_by_seat: vec![u32::MAX; 3],
             az_net,
+            conv_net,
         }
     }
 
@@ -238,24 +242,31 @@ impl GameSession {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         let m = if id == "az" {
-            match self.az_net.clone() {
-                Some(net) => {
-                    let eval = crate::az::NetEval {
-                        net: &net,
-                        game: self.game.as_ref(),
-                    };
-                    let cfg = crate::az::AzConfig {
-                        iterations: 160,
-                        dirichlet_alpha: 0.0,
-                        dirichlet_eps: 0.0,
-                        seed: self.seed,
-                        ..Default::default()
-                    };
-                    crate::az::search(self.game.as_ref(), &self.state, &eval, &cfg)
-                        .first()
-                        .map(|r| r.m)?
-                }
-                None => self.rule_move(Difficulty::Normal)?,
+            let cfg = crate::az::AzConfig {
+                iterations: 160,
+                dirichlet_alpha: 0.0,
+                dirichlet_eps: 0.0,
+                seed: self.seed,
+                ..Default::default()
+            };
+            if let Some(net) = self.az_net.clone() {
+                let eval = crate::az::NetEval {
+                    net: &net,
+                    game: self.game.as_ref(),
+                };
+                crate::az::search(self.game.as_ref(), &self.state, &eval, &cfg)
+                    .first()
+                    .map(|r| r.m)?
+            } else if let Some(net) = self.conv_net.clone() {
+                let eval = crate::conv::ConvNetEval {
+                    net: &net,
+                    game: self.game.as_ref(),
+                };
+                crate::az::search(self.game.as_ref(), &self.state, &eval, &cfg)
+                    .first()
+                    .map(|r| r.m)?
+            } else {
+                self.rule_move(Difficulty::Normal)?
             }
         } else {
             self.rule_move(difficulty_for_id(id))?

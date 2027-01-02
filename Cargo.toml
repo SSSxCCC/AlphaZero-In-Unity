@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/boardgame-core", "crates/az-core"]
+members = ["crates/boardgame-core", "crates/az-core", "crates/az-burn"]
 resolver = "2"
 
 [workspace.package]

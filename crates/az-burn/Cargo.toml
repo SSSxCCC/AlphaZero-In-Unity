@@ -1,0 +1,21 @@
+[package]
+name = "az-burn"
+version.workspace = true
+edition.workspace = true
+description = "AlphaZero legacy conv net training with burn."
+
+[dependencies]
+boardgame-core = { path = "../boardgame-core" }
+# NOTE: no "train" feature — burn-train -> burn-dataset -> r2d2 ->
+# scheduled-thread-pool 0.2.8 -> parking_lot 0.13.0 requires rustc 1.95, but
+# this toolchain is 1.91.0. The Adam optimizer comes from burn-optim, which
+# is always available via burn::optim.
+burn = { version = "0.20.1", features = ["ndarray", "wgpu", "autodiff"] }
+# Direct wgpu dep (same version cubecl-wgpu 0.9 uses) for a non-panicking
+# synchronous GPU adapter probe during backend selection.
+wgpu = "26"
+rand = "0.9"
+
+[[bin]]
+name = "az-burn-train"
+path = "src/bin/az_burn_train.rs"

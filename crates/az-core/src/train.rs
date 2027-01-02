@@ -16,6 +16,8 @@ pub const CKPT_MAGIC: &[u8; 4] = b"AZC1";
 pub struct TrainConfig {
     pub game: String,
     pub hidden: usize,
+    /// Train the legacy-scale conv net (AZM2) instead of the tiny MLP (AZM1).
+    pub conv: bool,
     pub iterations: u64,
     pub games_per_iter: usize,
     pub mcts_iterations: u32,
@@ -37,6 +39,7 @@ impl Default for TrainConfig {
         TrainConfig {
             game: "gomoku".to_string(),
             hidden: 64,
+            conv: false,
             iterations: 200,
             games_per_iter: 4,
             mcts_iterations: 100,
@@ -141,6 +144,47 @@ fn apply_params(net: &mut AzNet, p: &Params) {
     net.bp.clone_from(&p[3]);
     net.wv.clone_from(&p[4]);
     net.bv = p[5][0];
+}
+
+/// Process-wide GPU context for training; None when no adapter exists.
+#[cfg(feature = "gpu")]
+fn gpu_ctx() -> Option<&'static boardgame_core::az::gpu::Gpu> {
+    use std::sync::OnceLock;
+    static G: OnceLock<Option<boardgame_core::az::gpu::Gpu>> = OnceLock::new();
+    G.get_or_init(boardgame_core::az::gpu::init).as_ref()
+}
+
+/// GPU gradient accumulation for one sample; returns false when no GPU so
+/// callers fall back to [`sample_grads`].
+#[cfg(feature = "gpu")]
+fn gpu_sample_grads(net: &AzNet, s: &Sample, grads: &mut Params) -> bool {
+    let Some(g) = gpu_ctx() else {
+        return false;
+    };
+    let hidden = net.header.hidden as u32;
+    let input = (net.w1.len() / net.header.hidden.max(1)) as u32;
+    let cells = (net.wp.len() / net.header.hidden.max(1)) as u32;
+    let Some(blob) =
+        boardgame_core::az::gpu::gradients(g, net, &s.enc, &s.target, s.z)
+    else {
+        return false;
+    };
+    // blob = [da | dw1 | db1 | dwp | dbp | dwv | dbv]
+    let ob1 = (hidden * input) as usize;
+    let h = hidden as usize;
+    let c = cells as usize;
+    grads[0].copy_from_slice(&blob[1..1 + ob1]);
+    grads[1].copy_from_slice(&blob[1 + ob1..1 + ob1 + h]);
+    grads[2].copy_from_slice(&blob[1 + ob1 + h..1 + ob1 + h + c * h]);
+    grads[3].copy_from_slice(&blob[1 + ob1 + h + c * h..1 + ob1 + h + c * h + c]);
+    grads[4].copy_from_slice(&blob[1 + ob1 + h + c * h + c..1 + ob1 + h + c * h + c + h]);
+    grads[5][0] = blob[blob.len() - 1];
+    true
+}
+
+#[cfg(not(feature = "gpu"))]
+fn gpu_sample_grads(_net: &AzNet, _s: &Sample, _grads: &mut Params) -> bool {
+    false
 }
 
 /// Forward + gradient accumulation for one sample.
@@ -344,7 +388,7 @@ fn evaluate(
 
 /// Resolve passes (reversi) so training and evaluation see the same states
 /// the runtime UI shows.
-fn norm(game: &dyn Game, s: &GameState) -> GameState {
+pub(crate) fn norm(game: &dyn Game, s: &GameState) -> GameState {
     if game.name() == "reversi" {
         boardgame_core::games::reversi::Reversi::standard().normalize(s)
     } else {
@@ -352,7 +396,9 @@ fn norm(game: &dyn Game, s: &GameState) -> GameState {
     }
 }
 
-fn rule_pair(name: &str) -> (Box<dyn Game>, Box<dyn boardgame_core::alphabeta::Evaluator>) {
+pub(crate) fn rule_pair(
+    name: &str,
+) -> (Box<dyn Game>, Box<dyn boardgame_core::alphabeta::Evaluator>) {
     match name {
         "connect4" => {
             let g = boardgame_core::games::connect4::Connect4::standard();
@@ -529,7 +575,9 @@ pub fn train(cfg: &TrainConfig) -> Result<Summary, String> {
             let mut seen = 0;
             for chunk in idx.chunks(cfg.batch) {
                 for &i in chunk {
-                    sample_grads(&net, &replay[i], &mut grads);
+                    if !gpu_sample_grads(&net, &replay[i], &mut grads) {
+                        sample_grads(&net, &replay[i], &mut grads);
+                    }
                     seen += 1;
                 }
                 if seen == 0 {
@@ -588,6 +636,7 @@ mod tests {
         TrainConfig {
             game: game.to_string(),
             hidden: 8,
+            conv: false,
             iterations: 2,
             games_per_iter: 1,
             mcts_iterations: 8,

@@ -13,6 +13,7 @@ pub mod ai;
 pub mod alphabeta;
 pub mod az;
 pub mod api;
+pub mod conv;
 pub mod game;
 pub mod games;
 pub mod mcts;

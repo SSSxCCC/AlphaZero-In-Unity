@@ -25,6 +25,9 @@ fn main() {
         game: game.clone(),
         ..Default::default()
     };
+    if has_flag(&args, "--conv") {
+        cfg.conv = true;
+    }
     if let Some(v) = arg_value(&args, "--hidden") {
         cfg.hidden = v.parse().expect("--hidden usize");
     }
@@ -68,6 +71,15 @@ fn main() {
         "[az] train {game}: hidden={} iters={} lr={} eval_every={} patience={}",
         cfg.hidden, cfg.iterations, cfg.lr, cfg.eval_every, cfg.patience
     );
+    if cfg.conv {
+        let net = az_core::conv_train::train_conv(&cfg);
+        println!(
+            "[az] done: conv net exported={:?} cells={}",
+            cfg.out,
+            net.header.width * net.header.height
+        );
+        return;
+    }
     match train(&cfg) {
         Ok(summary) => println!(
             "[az] done: iters={} best_iter={} best_wr={:.3} exported={:?}",
