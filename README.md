@@ -5,13 +5,7 @@
 开发环境踩坑与调试经验见 [`docs/PITFALLS.md`](docs/PITFALLS.md)（换机/新会话先读它）。
 新增棋类按 [`docs/ADDING-A-GAME.md`](docs/ADDING-A-GAME.md) 实施（规则/AI/桥/UI/测试闭环）。
 整体架构与联机协议见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
-
-## 断网恢复
-
-细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)「断网恢复」节。摘要：
-主机断线客户端每秒自动重连、握手后快照 resync；客户端断线主机经 `EV_PEER_LEFT`
-感知；走子哈希不符触发 `EV_DESYNC` 重同步；主机离开由最小 peer id 晋升、回归自动让位；
-座位跟随人；满员停广播并拒绝陌生人直连；终局与重进重连均有测试覆盖。
+AI 协作与文档同步规则见 [`AGENTS.md`](AGENTS.md)。
 
 ## 构建
 
