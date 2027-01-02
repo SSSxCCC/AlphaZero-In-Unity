@@ -12,6 +12,8 @@
   经主机中继快照重新同步。
 - 走子哈希不一致时触发快照 resync（`EV_DESYNC`），两端以主机状态为准重新对齐。
 - 主机离开后客户端可被提升为主机（host election），避免房间整体失效。
+- 晋升前提是此刻没有其他主机在广播：否则同机双客户端会各自成为主机、
+  双方都看不到加入列表（测试 `peer_not_promoted_while_host_announces`）。
 - 原主机回归时自动让位：被提升的客户端发现原主机再次广播后会重连回去并
   降级为客户端（Welcome 即降级），两端重新接回原主机；测试
   `host_return_demotes_promoted_client` 覆盖该路径。
