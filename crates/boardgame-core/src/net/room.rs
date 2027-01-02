@@ -1147,6 +1147,95 @@ fn fallback_target(ip: IpAddr, port: u16) -> Option<SocketAddr> {
     }
 }
 
+/// Locate an adb binary without requiring it on PATH (emulator testing
+/// machines often install it under a vendor SDK folder).
+fn adb_exe() -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("ADB_PATH") {
+        if !p.trim().is_empty() && std::path::Path::new(&p).exists() {
+            return Some(p.into());
+        }
+    }
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Ok(p) = std::env::var(var) {
+            let cand = std::path::Path::new(&p).join("platform-tools").join(if cfg!(windows) { "adb.exe" } else { "adb" });
+            if cand.exists() {
+                return Some(cand);
+            }
+        }
+    }
+    if let Ok(p) = std::env::var("LOCALAPPDATA") {
+        let cand = std::path::Path::new(&p)
+            .join("Android")
+            .join("Sdk")
+            .join("platform-tools")
+            .join(if cfg!(windows) { "adb.exe" } else { "adb" });
+        if cand.exists() {
+            return Some(cand);
+        }
+    }
+    if let Ok(p) = std::env::var("PATH") {
+        for dir in p.split(if cfg!(windows) { ';' } else { ':' }) {
+            if dir.is_empty() {
+                continue;
+            }
+            let cand = std::path::Path::new(dir).join(if cfg!(windows) { "adb.exe" } else { "adb" });
+            if cand.exists() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+/// Register `adb forward tcp:<port> tcp:<port>` so the loopback fallback
+/// reaches a guest-side room listener. Emulator serials win over others so
+/// the room host on the emulator is preferred. Once per port per process.
+fn adb_forward_once(port: u16) {
+    static DONE: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let done = DONE.get_or_init(|| Mutex::new(HashSet::new()));
+    {
+        let mut d = done.lock().unwrap();
+        if !d.insert(port) {
+            return;
+        }
+    }
+    let Some(exe) = adb_exe() else { return };
+    let mut serials: Vec<String> = Vec::new();
+    if let Ok(out) = std::process::Command::new(&exe).args(["devices"]).output() {
+        for line in String::from_utf8_lossy(&out.stdout).lines().skip(1) {
+            let line = line.trim();
+            if line.is_empty() || !line.ends_with("device") && !line.contains("device ") {
+                continue;
+            }
+            let serial = line.split_whitespace().next().unwrap_or("").to_string();
+            if serial.is_empty() {
+                continue;
+            }
+            if serial.starts_with("emulator-") {
+                serials.insert(0, serial);
+            } else {
+                serials.push(serial);
+            }
+        }
+    }
+    if serials.is_empty() {
+        let _ = std::process::Command::new(&exe)
+            .args(["forward", &format!("tcp:{port}"), &format!("tcp:{port}")])
+            .output();
+        return;
+    }
+    for serial in &serials {
+        let ok = std::process::Command::new(&exe)
+            .args(["-s", serial, "forward", &format!("tcp:{port}"), &format!("tcp:{port}")])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if ok {
+            return;
+        }
+    }
+}
+
 async fn connect_client_loop(
     inner: Arc<Mutex<Inner>>,
     ev: mpsc::UnboundedSender<NetEvent>,
@@ -1163,13 +1252,20 @@ async fn connect_client_loop(
         // emulator's slirp forwards the guest's announce with the host's own
         // LAN IP as source, so a client on the host machine dials an address
         // where nothing listens. The room's TCP port on this machine (reached
-        // e.g. via `adb forward tcp:<p> tcp:<p>`) is the reachable path.
+        // via loopback) is the reachable path; if loopback also fails, ask
+        // adb to forward the port into the guest and retry on the next round.
         Err(_) => match fallback_target(addr.ip(), port) {
             Some(f) => match TcpStream::connect(f).await {
                 Ok(s) => s,
-                Err(_) => return false,
+                Err(_) => {
+                    adb_forward_once(port);
+                    return false;
+                }
             },
-            None => return false,
+            None => {
+                adb_forward_once(port);
+                return false;
+            }
         },
     };
     let my_gen = {
