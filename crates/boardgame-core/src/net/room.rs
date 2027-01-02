@@ -133,6 +133,12 @@ struct Inner {
     /// Peer ids that have connected at least once; a full room allows only
     /// these back (strangers are refused).
     known: HashSet<u32>,
+    /// Our seat (1 = creator slot / black, 2 = client slot / white). Stored on
+    /// the person so promotion, demotion and reconnects never swap colours.
+    seat: u8,
+    /// Host-assigned seats for connected peers (peer -> seat); freed on leave
+    /// so a vacant slot can be reused by its holder or a fresh joiner.
+    peer_seats: HashMap<u32, u8>,
     /// Host mode: one writer task per peer, tagged with the connection
     /// generation that owns the entry (reconnect race guard).
     writers: HashMap<u32, (mpsc::UnboundedSender<String>, u64)>,
@@ -272,6 +278,8 @@ impl RoomClient {
             g.is_host = true;
             g.host_peer_id = self.my_peer_id;
             g.broadcast_on = true;
+            g.seat = 1;
+            g.peer_seats.clear();
         }
         self.spawn_tcp_host();
     }
@@ -513,13 +521,11 @@ impl RoomClient {
         self.inner.lock().unwrap().game_started
     }
 
-    /// Our seat: 1 for the host, 2 for a connected client.
+    /// Our seat: assigned once (creator slot 1 / black, client slot 2 / white)
+    /// and kept across promotion, demotion and reconnects so stone colours
+    /// always stay with the person. 0 while unassigned (before create/join).
     pub fn seat(&self) -> u8 {
-        if self.inner.lock().unwrap().is_host {
-            1
-        } else {
-            2
-        }
+        self.inner.lock().unwrap().seat
     }
 
     pub fn connected_peers(&self) -> Vec<u32> {
@@ -968,8 +974,24 @@ async fn handle_host_conn(
         g.conn_seq += 1;
         g.conn_seq
     };
+    // Assign a stable seat: slot 1 is the creator's, slot 2 the client's.
+    // A vacant slot (holder left) is reused, so a promoted client keeps its
+    // seat and a fresh joiner takes the dead host's slot instead of swapping
+    // colours mid-game.
+    let seat = {
+        let mut g = inner.lock().unwrap();
+        let taken: Vec<u8> = g.peer_seats.values().copied().collect();
+        [1u8, 2u8]
+            .into_iter()
+            .find(|s| *s != g.seat && !taken.contains(s))
+            .unwrap_or(0)
+    };
+    {
+        let mut g = inner.lock().unwrap();
+        g.peer_seats.insert(peer_id, seat);
+    }
     let _ = writer
-        .write_all(encode(&Msg::Welcome { peer_id }).as_bytes())
+        .write_all(encode(&Msg::Welcome { peer_id, seat }).as_bytes())
         .await;
 
     // Late joiners (or reconnecting clients) must enter the game too: if the
@@ -1098,6 +1120,7 @@ async fn handle_host_conn(
         if owned {
             g.writers.remove(&peer_id);
             g.connected.remove(&peer_id);
+            g.peer_seats.remove(&peer_id);
         }
         owned
     };
@@ -1151,11 +1174,12 @@ async fn connect_client_loop(
     let mut refused = false;
     while let Ok(Some(line)) = lines.next_line().await {
         match decode(&line) {
-            Some(Msg::Welcome { .. }) => {
+            Some(Msg::Welcome { seat, .. }) => {
                 {
                     let mut g = inner.lock().unwrap();
                     g.link_down = false;
                     g.join_failed = false;
+                    g.seat = seat;
                     // Demote: election had made us host; the original host is
                     // back and we rejoin it as a client.
                     if g.is_host && g.promoted {
@@ -1647,6 +1671,42 @@ mod tests {
 
         host.leave();
         peer.leave();
+    }
+
+    #[tokio::test]
+    async fn seats_stay_with_people_across_promotion() {
+        // Reported bug: host A (black) closes, client B (white) gets promoted
+        // and a fresh client C joins — colours must stay with the people:
+        // B keeps white (seat 2), C takes the vacant slot (seat 1, black).
+        let host = RoomClient::new(70, "H7".to_string(), "seat-stable".to_string());
+        let peer = RoomClient::new(80, "P7".to_string(), "seat-stable".to_string());
+        host.enter();
+        peer.enter();
+        host.create_room();
+        let hosts = wait_for(|| peer.discovered_hosts().first().cloned()).await;
+        peer.join(hosts.peer_id);
+        wait_for(|| (peer.seat() != 0).then_some(())).await;
+        assert_eq!(host.seat(), 1);
+        assert_eq!(peer.seat(), 2);
+
+        // Host drops: the client is promoted but must KEEP its seat.
+        host.leave();
+        wait_for(|| (!peer.link_up()).then_some(())).await;
+        wait_for(|| peer.is_host().then_some(())).await;
+        assert_eq!(peer.seat(), 2, "promoted client keeps its seat");
+
+        // A fresh client joins the promoted host and takes the dead slot.
+        let third = RoomClient::new(90, "T7".to_string(), "seat-stable".to_string());
+        third.enter();
+        let hosts3 = wait_for(|| third.discovered_hosts().first().cloned()).await;
+        third.join(hosts3.peer_id);
+        wait_for(|| (third.seat() != 0).then_some(())).await;
+        assert_eq!(third.seat(), 1, "fresh joiner takes the vacant slot");
+        assert_eq!(peer.seat(), 2, "promoted host keeps its seat");
+
+        host.leave();
+        peer.leave();
+        third.leave();
     }
 
     #[tokio::test]

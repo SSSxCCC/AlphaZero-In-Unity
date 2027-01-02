@@ -21,7 +21,8 @@ pub struct Announce {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Msg {
     Hello { peer_id: u32, name: String },
-    Welcome { peer_id: u32 },
+    /// Accepts a peer; `seat` is the stable slot (1 black / 2 white) it keeps.
+    Welcome { peer_id: u32, seat: u8 },
     /// Host refuses a stranger while the room is full.
     Refuse,
     Start { game: String },
@@ -58,7 +59,7 @@ mod tests {
     fn msg_roundtrip() {
         for msg in [
             Msg::Hello { peer_id: 7, name: "p".into() },
-            Msg::Welcome { peer_id: 7 },
+            Msg::Welcome { peer_id: 7, seat: 1 },
             Msg::Refuse,
             Msg::Start { game: "gomoku".into() },
             Msg::Move { m: 42, hash: 9 },
